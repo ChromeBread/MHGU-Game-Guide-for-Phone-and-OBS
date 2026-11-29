@@ -1,22 +1,22 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.4";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.4";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.4";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.4";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.4";
-import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.4";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.4";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.4";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.4";
-import { renderCalc } from "./calc.js?v=1.0.4";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.4";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.4";
-import * as dbg from "./debug.js?v=1.0.4";
-import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.4";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.5";
+import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.5";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.5";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.5";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.5";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.5";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.5";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.5";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.5";
+import { renderCalc } from "./calc.js?v=1.0.5";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.5";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.5";
+import * as dbg from "./debug.js?v=1.0.5";
+import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.5";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.4";
+const VERSION = "1.0.5";
 const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
@@ -33,7 +33,7 @@ const backBtn = document.getElementById("back");
 
 // ---------------------------------------------------------------- saved state
 
-const DEFAULT_STATE = { version: 1, cleared: [], charms: [], sets: [], owned: [], ownedW: {}, items: {}, itemSets: [], dl: [], files: [], friends: [], prefs: { type: 1, gender: 1, weaponSlots: 0, onlyMakeable: true, useCharms: true, targets: {}, excluded: [], pinned: {} } };
+const DEFAULT_STATE = { version: 1, cleared: [], charms: [], sets: [], owned: [], ownedW: {}, items: {}, itemSets: [], charmSets: [], dl: [], files: [], friends: [], prefs: { type: 1, gender: 1, weaponSlots: 0, onlyMakeable: true, useCharms: true, targets: {}, excluded: [], pinned: {} } };
 let state = loadState();
 
 function loadState() {
@@ -458,12 +458,6 @@ routes.charms = (edit) => {
   if (edit === "help") return charmHelp();
   if (edit === "review") return charmReview();
   if (edit !== undefined) return charmForm(edit === "new" ? null : +edit);
-  // long lists (1,000+ charms) are shown CHARM_PAGE at a time (prefs.charmPage)
-  const order = charmOrder(), pages = Math.max(1, Math.ceil(order.length / CHARM_PAGE));
-  const page = Math.min(pages - 1, state.prefs.charmPage || 0);
-  const pager = pages > 1 ? `<div class="row pager"><button data-cpage="${page - 1}" ${page ? "" : "disabled"} aria-label="前の${CHARM_PAGE}個">‹</button>
-    <select data-cpsel aria-label="表示する範囲">${Array.from({ length: pages }, (_, k) => `<option value="${k}" ${k === page ? "selected" : ""}>${k * CHARM_PAGE + 1}〜${Math.min(order.length, (k + 1) * CHARM_PAGE)}個目</option>`).join("")}</select>
-    <button data-cpage="${page + 1}" ${page < pages - 1 ? "" : "disabled"} aria-label="次の${CHARM_PAGE}個">›</button><span class="muted">全${order.length}個</span></div>` : "";
   view.innerHTML = `
     <div class="row"><button class="primary" id="add">護石を追加</button><a class="btn" href="#edit">まとめて編集・名前を付けて保存 ›</a><a class="btn" href="#charms/help">護石えらび ›</a></div>
 
@@ -475,22 +469,69 @@ routes.charms = (edit) => {
       <textarea id="ctext" rows="6" style="width:100%" placeholder=",0,寒冷適応,4,運気,7"></textarea>
       <div class="row"><button class="primary" id="cimp">読み込む</button><button id="cexp" ${state.charms.length ? "" : "disabled"}>同じ形でコピー</button></div>
     </details>
+    <details class="card" id="csets"><summary>護石セット（シミュで切り替えて使う）${state.charmSets.length ? ` <span class="pill">${state.charmSets.length}</span>` : ""}</summary>
+      <p class="muted">下の一覧の「⧉」で護石を1個ずつコピーして、好きなセットの欄に貼り付けてください（1行に1個、ほかのスキルシミュと同じ形。1セット2300個まで＝ボックスの数）。シミュの「使う護石」でセットを選ぶと、その護石だけで探します。登録した護石はそのままです。</p>
+      ${state.charmSets.map((cs, k) => `<div class="cset" style="margin:8px 0"><div class="row"><input data-csn="${k}" value="${esc(cs.name)}" maxlength="20" aria-label="セットの名前" style="width:9em">
+        <span class="muted" data-csc="${k}">${charmSetCount(cs)}</span><button data-cssend="${k}">送る</button><button data-csdel="${k}">消す</button></div>
+        <textarea data-cst="${k}" rows="4" style="width:100%" placeholder=",0,匠,4,痛撃,3">${esc(cs.text)}</textarea></div>`).join("")}
+      <div class="row"><button id="csadd">セットを追加</button></div>
+    </details>
     ${state.charms.length ? "" : `<p class="muted">持っている護石を登録すると、シミュで使えます。</p>`}
     ${state.charms.some((c) => c.chk) ? `<p class="muted"><span class="pill hi">要確認</span> は動画がぼやけていて推定で入れた護石です（${state.charms.filter((c) => c.chk).length}個）。ゲームで見比べて、開いて「保存」すると印が消えます。</p>
       <div class="row"><a class="btn primary" href="#charms/review">要確認の護石を1個ずつ確かめる ›</a></div>` : ""}
-    ${state.charms.length > 1 ? `<label class="muted">並び <select id="csort">${CHARM_SORTS.map(([v, l]) => `<option value="${v}" ${(state.prefs.charmSort || "add") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-    ${pager}
-    <ul class="list">${order.slice(page * CHARM_PAGE, (page + 1) * CHARM_PAGE).map((i) => [state.charms[i], i]).map(([c, i]) => `<li><a href="#charms/${i}">
-      <span class="grow">${c.chk ? `<span class="pill hi" title="${esc(c.chk)}">要確認</span> ` : ""}${Object.entries(c.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" / ") || "スキルなし"}</span>
-      <span class="muted">スロット${"◯".repeat(c.slots)}${"―".repeat(3 - c.slots)}</span>›</a></li>`).join("")}</ul>
-    ${pager}
+    ${state.charms.length > 1 ? `<div class="row"><input type="search" id="cq" class="grow" placeholder="護石を探す（例: 匠 / 匠4 / 匠 痛撃 / スロ3）" aria-label="護石を探す">
+      <label class="muted">並び <select id="csort">${CHARM_SORTS.map(([v, l]) => `<option value="${v}" ${(state.prefs.charmSort || "add") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label></div>` : ""}
+    <div id="clist"></div>
     `;
   const $ = (s) => view.querySelector(s);
   $("#add").onclick = () => go("charms/new");
-  $("#csort")?.addEventListener("change", (e) => { state.prefs.charmSort = e.target.value; state.prefs.charmPage = 0; save(); routes.charms(); });
-  const toPage = (k, top) => { state.prefs.charmPage = Math.max(0, Math.min(pages - 1, k)); save(); routes.charms(); if (top) view.querySelector(".pager")?.scrollIntoView({ block: "start" }); };
-  view.querySelectorAll("[data-cpage]").forEach((b) => (b.onclick = () => toPage(+b.dataset.cpage, true)));
-  view.querySelectorAll("[data-cpsel]").forEach((el) => (el.onchange = () => toPage(+el.value, true)));
+  // long lists (1,000+ charms) are shown CHARM_PAGE at a time (prefs.charmPage; -1 = all at once)
+  const drawList = (top) => {
+    const q = $("#cq")?.value || "", order = charmOrder().filter((i) => charmMatch(state.charms[i], q));
+    const pages = Math.max(1, Math.ceil(order.length / CHARM_PAGE));
+    const all = state.prefs.charmPage === -1, page = all ? 0 : Math.min(pages - 1, state.prefs.charmPage || 0);
+    const shown = all ? order : order.slice(page * CHARM_PAGE, (page + 1) * CHARM_PAGE);
+    const pager = pages > 1 ? `<div class="row pager"><button data-cpage="${page - 1}" ${!all && page ? "" : "disabled"} aria-label="前の${CHARM_PAGE}個">‹</button>
+      <select data-cpsel aria-label="表示する範囲"><option value="-1" ${all ? "selected" : ""}>全部（${order.length}個）</option>${Array.from({ length: pages }, (_, k) => `<option value="${k}" ${!all && k === page ? "selected" : ""}>${k * CHARM_PAGE + 1}〜${Math.min(order.length, (k + 1) * CHARM_PAGE)}個目</option>`).join("")}</select>
+      <button data-cpage="${page + 1}" ${!all && page < pages - 1 ? "" : "disabled"} aria-label="次の${CHARM_PAGE}個">›</button><span class="muted">${q ? `${order.length}個 / 全${state.charms.length}個` : `全${order.length}個`}</span></div>`
+      : q ? `<p class="muted">${order.length}個 / 全${state.charms.length}個</p>` : "";
+    $("#clist").innerHTML = `${pager}
+      <ul class="list">${shown.map((i) => [state.charms[i], i]).map(([c, i]) => `<li style="display:flex;align-items:center"><button class="chip" data-ccopy="${i}" aria-label="この護石をコピー" title="コピー（護石セットに貼る）">⧉</button><a href="#charms/${i}" style="flex:1">
+        <span class="grow">${c.chk ? `<span class="pill hi" title="${esc(c.chk)}">要確認</span> ` : ""}${Object.entries(c.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" / ") || "スキルなし"}</span>
+        <span class="muted">スロット${"◯".repeat(c.slots)}${"―".repeat(3 - c.slots)}</span>›</a></li>`).join("")}</ul>
+      ${q && !order.length ? `<p class="muted">見つかりませんでした。</p>` : ""}${pager}`;
+    const toPage = (k) => { state.prefs.charmPage = k === -1 ? -1 : Math.max(0, Math.min(pages - 1, k)); save(); drawList(true); };
+    $("#clist").querySelectorAll("[data-cpage]").forEach((b) => (b.onclick = () => toPage(+b.dataset.cpage)));
+    $("#clist").querySelectorAll("[data-cpsel]").forEach((el) => (el.onchange = () => toPage(+el.value)));
+    $("#clist").querySelectorAll("[data-ccopy]").forEach((b) => (b.onclick = async () => {
+      const line = charmsToCsv([state.charms[+b.dataset.ccopy]]);
+      try { await navigator.clipboard.writeText(line); toast(`コピーしました（${line}）。護石セットの欄に貼り付けてください`); }
+      catch { toast(`コピーできませんでした: ${line}`); }
+    }));
+    if (top) $("#clist .pager")?.scrollIntoView({ block: "start" });
+  };
+  drawList();
+  $("#cq")?.addEventListener("input", () => { if (state.prefs.charmPage !== -1) state.prefs.charmPage = 0; drawList(); });
+  $("#csort")?.addEventListener("change", (e) => { state.prefs.charmSort = e.target.value; if (state.prefs.charmPage !== -1) state.prefs.charmPage = 0; save(); drawList(); });
+  // charm sets: [{name, text}]; text is the other simulator's export format, so it stays shareable as-is
+  const csWrap = $("#csets");
+  csWrap.querySelectorAll("[data-csn]").forEach((el) => (el.oninput = () => { state.charmSets[+el.dataset.csn].name = el.value.trim() || "セット"; save(); }));
+  csWrap.querySelectorAll("[data-cst]").forEach((el) => (el.oninput = () => {
+    const cs = state.charmSets[+el.dataset.cst]; cs.text = el.value; save();
+    csWrap.querySelector(`[data-csc="${el.dataset.cst}"]`).textContent = charmSetCount(cs);
+  }));
+  csWrap.querySelectorAll("[data-csdel]").forEach((b) => (b.onclick = () => {
+    const k = +b.dataset.csdel, [rm] = state.charmSets.splice(k, 1); delete state.prefs.charmSet; save(); routes.charms(); view.querySelector("#csets").open = true;
+    toast(`「${rm.name}」を消しました`, { label: "元に戻す", run: () => { state.charmSets.splice(k, 0, rm); save(); render(); } });
+  }));
+  csWrap.querySelectorAll("[data-cssend]").forEach((b) => (b.onclick = async () => {
+    const name = state.prefs.myName;
+    if (!name) { toast("先に「友達と見せ合う」で自分の名前を入れてください"); return go("share"); }
+    const text = encodeShare({ charmSets: [state.charmSets[+b.dataset.cssend]] }, ["charmSets"], name, questIds());
+    try { await navigator.clipboard.writeText(text); toast("コピーしました。LINE などに貼って送ってください"); }
+    catch { $("#ctext").value = text; $("#ctext").closest("details").open = true; toast("コピーできなかったので、上の欄に出しました。長押しでコピーしてください。"); }
+  }));
+  $("#csadd").onclick = () => { state.charmSets.push({ name: `セット${state.charmSets.length + 1}`, text: "" }); save(); routes.charms(); view.querySelector("#csets").open = true; };
   $("#cfromgo")?.addEventListener("click", () => {
     const x = comparePeople().find((y) => y.key === $("#cfrom").value);
     if (!x) return;
@@ -520,6 +561,25 @@ routes.charms = (edit) => {
 
 // charm list order (prefs.charmSort): registration order, skill 1 name (五十音), points of skill 1, slots, 要確認 first
 const CHARM_PAGE = 100;
+// charms written in a charm set (pasted text in the other simulator's format)
+// A set holds at most what the in-game box holds: 10×10 slots × 23 pages.
+const CHARM_SET_MAX = 2300;
+const charmSetList = (cs) => parseCharms(cs?.text || "", D.skills.map((t) => t.name)).charms.slice(0, CHARM_SET_MAX);
+const charmSetCount = (cs) => {
+  const { charms, bad } = parseCharms(cs?.text || "", D.skills.map((t) => t.name));
+  return `${Math.min(charms.length, CHARM_SET_MAX)}個${bad ? `（読めない行${bad}）` : ""}${charms.length > CHARM_SET_MAX ? `（上限${CHARM_SET_MAX}個をこえた${charms.length - CHARM_SET_MAX}個は使いません）` : ""}`;
+};
+// Charm search: every space-separated word must hit. 「匠」 = has a skill tree matching 匠 (kana too),
+// 「匠4」 = that tree at +4 or more, 「スロ3」/「スロット2」 = at least that many slots.
+function charmMatch(c, q) {
+  return String(q).trim().split(/[\s　]+/).filter(Boolean).every((w) => {
+    w = w.normalize("NFKC");
+    const sl = w.match(/^(?:スロ(?:ット)?|slots?)(\d)$/i);
+    if (sl) return c.slots >= +sl[1];
+    const m = w.match(/^(.+?)\+?(-?\d+)$/), name = m ? m[1] : w, min = m ? +m[2] : null;
+    return Object.entries(c.skills).some(([t, v]) => match(name, t, D.readings) && (min === null || (min < 0 ? v <= min : v >= min)));
+  });
+}
 const CHARM_SORTS = [["add", "登録した順"], ["skill", "スキル名（五十音）"], ["pts", "ポイントの高い順"], ["slots", "スロットの多い順"], ["chk", "要確認を先に"]];
 function charmOrder() {
   const idx = state.charms.map((_, i) => i), first = (c) => Object.entries(c.skills)[0] || ["", 0];
@@ -751,10 +811,10 @@ routes.sim = (sub, id) => {
       </div>
       <label class="check"><input type="checkbox" id="mk" ${p.onlyMakeable ? "checked" : ""}>進行チェックで作れる装備・装飾品だけ使う</label>
       <label class="check"><input type="checkbox" id="uc" ${p.useCharms ? "checked" : ""}>登録した護石を使う</label>
-      ${state.friends.some((fr) => fr.charms?.length) ? `<label>使う護石 <select id="cf"><option value="">自分（${state.charms.length}個）</option>${state.friends.map((fr, i) => (fr.charms?.length ? `<option value="${i}" ${p.charmFrom === i ? "selected" : ""}>${esc(fr.name)}（${fr.charms.length}個）</option>` : "")).join("")}</select></label>
-        <p class="muted">友達の護石にすると、その護石で組めるかを試せます（友達の防具の進行ではなく、自分の進行で判定します）。</p>` : `<span class="muted">（${state.charms.length}個）</span>`}
+      ${(() => { const opts = charmSources(); return opts.length > 1 ? `<label>使う護石 <select id="cf">${opts.map(([v, l]) => `<option value="${esc(v)}" ${charmSrcKey() === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+        <p class="muted">護石セット（「護石」タブで作る）や友達の護石にすると、その護石だけで組めるかを試せます（防具は自分の進行で判定します）。</p>` : `<span class="muted">（${state.charms.length}個）</span>`; })()}
       ${(() => { const f = [p.minDef ? `防御${p.minDef}以上` : "", p.minSlots ? `スロット${p.minSlots}以上` : "", p.minFree ? `空き${p.minFree}以上` : "", p.ownedOnly ? "作成済みだけ" : "",
-          p.rareMin || p.rareMax ? `レア${p.rareMin || 1}〜${p.rareMax || 10}` : "", (p.avoid || []).length ? `出さない${p.avoid.length}` : "", p.hrCap ? `HR: ${p.hrCap}まで` : "", ...ELEMENTS.map((e, i) => (typeof p.minRes?.[i] === "number" ? `${e}耐性${p.minRes[i]}以上` : ""))].filter(Boolean);
+          p.rareMin || p.rareMax ? `レア${p.rareMin || 1}〜${p.rareMax || 10}` : "", (p.avoid || []).length ? `出さない${p.avoid.length}` : "", p.hrCap ? hrCapLabel(p.hrCap) : "", ...ELEMENTS.map((e, i) => (typeof p.minRes?.[i] === "number" ? `${e}耐性${p.minRes[i]}以上` : ""))].filter(Boolean);
         return `<details ${f.length ? "open" : ""}><summary>しぼりこみ${f.length ? ` <span class="pill">${f.join("・")}</span>` : ""}</summary>`; })()}
         <div class="row"><label>防御力（最大）<input id="mind" type="number" inputmode="numeric" min="0" max="999" step="10" value="${p.minDef || ""}" placeholder="0" style="width:6em"> 以上</label>
         <label>防具のスロット合計 <select id="mins">${Array.from({ length: 16 }, (_, n) => `<option value="${n}" ${n === (p.minSlots || 0) ? "selected" : ""}>${n || "指定なし"}</option>`).join("")}</select> 以上</label></div>
@@ -777,7 +837,7 @@ routes.sim = (sub, id) => {
     </div>
     <div class="simbar">${pinExChips()}
       <div class="row"><button class="primary" id="run" ${Object.keys(targets).length ? "" : "disabled"}>検索</button><button id="stop" hidden>中止</button>
-        ${p.hrCap ? `<span class="muted">HRで絞る: ${esc(p.hrCap)}まで</span>` : `<label class="check" style="margin:0"><input type="checkbox" id="mk2" ${p.onlyMakeable ? "checked" : ""}>作れる装備だけ</label>`}
+        ${p.hrCap ? `<span class="muted">HRで絞る: ${esc(hrCapLabel(p.hrCap))}</span>` : `<label class="check" style="margin:0"><input type="checkbox" id="mk2" ${p.onlyMakeable ? "checked" : ""}>作れる装備だけ</label>`}
         <span id="status" class="muted"></span></div></div>
     <div id="extra"></div>
     <div id="results"></div>`;
@@ -787,7 +847,11 @@ routes.sim = (sub, id) => {
   $("#mk").onchange = (e) => { p.onlyMakeable = e.target.checked; save(); };
   $("#psort").onchange = (e) => { p.pickSort = e.target.value; save(); routes.sim(); };
   $("#uc").onchange = (e) => { p.useCharms = e.target.checked; save(); };
-  $("#cf")?.addEventListener("change", (e) => { if (e.target.value === "") delete p.charmFrom; else p.charmFrom = +e.target.value; save(); });
+  $("#cf")?.addEventListener("change", (e) => {
+    const v = e.target.value; delete p.charmFrom; delete p.charmSet;
+    if (/^\d+$/.test(v)) p.charmFrom = +v; else if (v) p.charmSet = v;
+    save();
+  });
   $("#mind").onchange = (e) => { p.minDef = Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0)); save(); };
   $("#mins").onchange = (e) => { p.minSlots = +e.target.value; save(); };
   $("#minfree").onchange = (e) => { p.minFree = +e.target.value; save(); routes.sim(); };
@@ -1015,7 +1079,9 @@ function pinExChips() {
 
 // HRで絞る: pretend every quest up to a 集会所 tab is cleared (village all, special permits and DL
 // quests up to that rank). Like other simulators, so DLC / all-clear gear can appear.
-const HR_CAPS = [["", "使わない（進行チェックで決める）"], ["★３", "下位（集会所★3まで）"], ["★７", "上位（集会所★7まで）"], ["Ｇ★１", "G★1まで"], ["Ｇ★２", "G★2まで"], ["Ｇ★３", "G★3まで"], ["Ｇ★４", "G★4まで（全部）"]];
+const HR_CAPS = [["", "使わない（進行チェックで決める）"], ["★３", "HR1〜3 下位（集会所★3まで）"], ["★４", "HR4 上位（集会所★4まで）"], ["★５", "HR5（集会所★5まで）"], ["★６", "HR6（集会所★6まで）"], ["★７", "HR7〜8 上位（集会所★7まで）"], ["Ｇ★１", "HR9 G級（G★1まで）"], ["Ｇ★２", "HR10（G★2まで）"], ["Ｇ★３", "HR11（G★3まで）"], ["Ｇ★４", "HR12〜（G★4まで・全部）"]];
+// the label shows both the HR and the hub tab ("HR7〜8 上位（集会所★7まで）")
+const hrCapLabel = (cap) => HR_CAPS.find(([v]) => v === cap)?.[1] || `${cap}まで`;
 const TAB_ORDER = ["★１", "★２", "★３", "★４", "★５", "★６", "★７", "Ｇ★１", "Ｇ★２", "Ｇ★３", "Ｇ★４"];
 let hrCache = {};
 function hrQuestIds(cap) {
@@ -1024,6 +1090,24 @@ function hrQuestIds(cap) {
   return D.quests.filter((q) => q.vendor === "村" ||
     (q.vendor === "集会所" && (TAB_ORDER.includes(q.tab) ? TAB_ORDER.indexOf(q.tab) <= lim : lim >= 3)) ||
     (q.vendor === "特殊許可" && rankOK(rankOf(q)))).map((q) => q.id);
+}
+// 「使う護石」: own charms, our charm sets ("s:k"), friends' charms ("i"), friends' charm sets ("f:i:k")
+function charmSources() {
+  const o = [["", `自分の護石（${state.charms.length}個）`]];
+  state.charmSets.forEach((cs, k) => o.push([`s:${k}`, `セット: ${cs.name}（${charmSetList(cs).length}個）`]));
+  state.friends.forEach((fr, i) => {
+    if (fr.charms?.length) o.push([String(i), `${fr.name}の護石（${fr.charms.length}個）`]);
+    (fr.charmSets || []).forEach((cs, k) => o.push([`f:${i}:${k}`, `${fr.name}のセット: ${cs.name}（${charmSetList(cs).length}個）`]));
+  });
+  return o;
+}
+const charmSrcKey = () => (state.prefs.charmSet && charmSetOf(state.prefs.charmSet) ? state.prefs.charmSet : typeof state.prefs.charmFrom === "number" ? String(state.prefs.charmFrom) : "");
+function charmSetOf(key) {
+  const m = String(key || "").match(/^(?:s:(\d+)|f:(\d+):(\d+))$/);
+  if (!m) return null;
+  if (m[1] !== undefined) { const set = state.charmSets[+m[1]]; return set && { set, label: set.name }; }
+  const fr = state.friends[+m[2]], set = fr?.charmSets?.[+m[3]];
+  return set && { set, label: `${fr.name}の${set.name}` };
 }
 function haveForHR(cap) {
   return (hrCache[cap] ||= obtainable(D, D.sources, hrQuestIds(cap)));
@@ -1115,11 +1199,13 @@ function simParams() {
   }
   const exDecos = new Set(p.exDecos || []);
   const decos = D.decos.filter((d) => !exDecos.has(d.name) && (!limit || canMakeDeco(d, hv)));
-  // charms of a friend (p.charmFrom) instead of our own; a pinned charm index only means our own list
-  const cfr = state.friends[p.charmFrom]?.charms?.length ? state.friends[p.charmFrom] : null;
-  let charms = p.useCharms ? (cfr ? cfr.charms : state.charms).map((c, i) => ({ skills: c.skills, slots: c.slots, name: cfr ? `${cfr.name}の護石${i + 1}` : `護石${i + 1}`, def: [0, 0] })) : [];
+  // charms of a charm set (p.charmSet) or a friend (p.charmFrom) instead of our own; a pinned charm index only means our own list
+  const cset = charmSetOf(p.charmSet);
+  const cfr = !cset && state.friends[p.charmFrom]?.charms?.length ? state.friends[p.charmFrom] : null;
+  const src = cset ? charmSetList(cset.set) : cfr ? cfr.charms : state.charms;
+  let charms = p.useCharms ? src.map((c, i) => ({ skills: c.skills, slots: c.slots, name: cset ? `${cset.label}の護石${i + 1}` : cfr ? `${cfr.name}の護石${i + 1}` : `護石${i + 1}`, def: [0, 0] })) : [];
   if (p.pinnedCharm === "temp" && p.tempCharm) charms = [{ ...p.tempCharm, name: "その場の護石", def: [0, 0] }];
-  else if (!cfr && p.useCharms && charms[p.pinnedCharm]) charms = [charms[p.pinnedCharm]];
+  else if (!cset && !cfr && p.useCharms && charms[p.pinnedCharm]) charms = [charms[p.pinnedCharm]];
   return { targets: p.targets, pieces, charms, decos, weaponSlots: p.weaponSlots, minDef: p.minDef || 0, minSlots: p.minSlots || 0, minRes: p.minRes || [],
     avoid: (p.avoid || []).map(avoidEffect).filter(Boolean), minFree: p.minFree || 0 };
 }
@@ -1133,7 +1219,7 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.4", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.5", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
@@ -1171,7 +1257,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.4", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.5", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1205,7 +1291,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.4", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.5", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -1284,7 +1370,7 @@ function resultList(found) {
     const r = f.result, st = resultStats(f);
     const charm = Object.entries(r.charm.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" ") || esc(r.charm.name);
     return `<tbody class="rl" data-i="${i}"><tr class="rlhead"><td rowspan="2" class="rln">${i + 1}</td>${r.pieces.map((p) => `<td>${esc(p.name)}${state.owned.includes(p.name) ? " ✓" : ""}${p.slots ? ` <span class="sl sl${p.slots}">${"◯".repeat(p.slots)}</span>` : ""}</td>`).join("")}<td>${charm}</td></tr>
-      <tr class="rlhead rlnum"><td>防${st.def}</td>${st.res.map((v, e) => `<td><span class="el-${ELEMENTS[e]}">${ELEMENTS[e]}</span>${resCell(v)}</td>`).join("")}</tr>
+      <tr class="rlhead rlnum"><td>防${st.def}</td>${st.res.map((v, e) => `<td><span class="elb el-${ELEMENTS[e]}">${ELEMENTS[e]}</span>${resCell(v)}</td>`).join("")}</tr>
       <tr class="rldet" hidden><td colspan="7"><div></div></td></tr></tbody>`;
   }).join("");
   return `<div class="table-wrap rlwrap"><table class="rltable">${head}${body}</table></div><p class="muted">行を押すと、スキル・装飾品と「固定」「除外」「保存」が開きます。表は横にずらせます。</p>`;
@@ -1322,7 +1408,7 @@ function resultCard(r, sum, n, idx) {
   const charmText = Object.entries(r.charm.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" ") || esc(r.charm.name);
   // compact card for the simulator list (several per phone screen); pin/exclude and decorations fold away
   if (idx !== undefined) return `<div class="card result compact"><div class="row"><b>#${n}</b><span class="muted grow">防御 最大${def}・防具スロット計${r.pieces.reduce((s, p) => s + p.slots, 0)}</span>${btn("save", -1, "保存")}</div>
-    <div class="muted rres">耐性 ${ELEMENTS.map((e, i) => `<span class="el-${e}">${e}</span>${resCell(r.pieces.reduce((s, p) => s + (p.res?.[i] || 0), 0))}`).join(" ")}</div>
+    <div class="muted rres">耐性 ${ELEMENTS.map((e, i) => `<span class="elb el-${e}">${e}</span>${resCell(r.pieces.reduce((s, p) => s + (p.res?.[i] || 0), 0))}`).join(" ")}</div>
     <div class="pcs">${r.pieces.map((p, i) => `<span><i>${PARTS[i]}</i>${esc(p.name)}${state.owned.includes(p.name) ? " ✓" : ""}${p.slots ? `<small>${"◯".repeat(p.slots)}</small>` : ""}</span>`).join("")}<span><i>護石</i>${charmText}</span></div>
     <div class="skills chips">${act.map((e) => `<span class="chip ${e.pts > 0 ? "on" : ""}">${esc(e.name)}</span>`).join("")}</div>
     <details><summary>くわしく（固定・除外・装飾品）</summary>
@@ -2627,8 +2713,8 @@ routes.share = (f, kind, j) => {
       <div class="chips">${D.presets.map((x, i) => `<button class="chip" data-preset-fr="${i}">${esc(x.name)} を読み込む</button>`).join("")}</div>` : ""}</div>
     <h2>友達（${state.friends.length}人）</h2>
     <div class="row"><a class="btn" href="#share/compare">自分・友達のデータを比べる（4人まで）›</a></div>
-    ${state.friends.length ? `<ul class="list">${state.friends.map((fr, i) => `<li><a href="#share/${i}"><span class="grow">${esc(fr.name)}
-      <span class="ruby">${Object.entries(KINDS).filter(([k]) => fr[k]).map(([k, l]) => `${l} ${esc(fr.at?.[k] || "")}`).join(" / ")}</span></span>›</a></li>`).join("")}</ul>` : `<p class="muted">まだいません。</p>`}`;
+    ${state.friends.length ? `<p class="muted">名前を押すと、その人のマイセット・護石・進行を見られます。</p><ul class="list frlist">${state.friends.map((fr, i) => `<li data-fr="${i}"><a href="#share/${i}"><span class="grow"><b>${esc(fr.name)}</b>
+      <span class="ruby">${Object.entries(KINDS).filter(([k]) => fr[k]).map(([k, l]) => `${l} ${esc(fr.at?.[k] || "")}`).join(" / ")}</span></span><span class="pill">開く ›</span></a></li>`).join("")}</ul>` : `<p class="muted">まだいません。</p>`}`;
   const $ = (x) => view.querySelector(x);
   $("#mk").onclick = async () => {
     const name = $("#nm").value.trim();
@@ -2649,10 +2735,15 @@ routes.share = (f, kind, j) => {
     let fr = state.friends.find((x) => x.name === d.name);
     if (!fr) state.friends.push(fr = { name: d.name, at: {} });
     for (const k of Object.keys(KINDS)) if (d[k]) { fr[k] = d[k]; fr.at[k] = d.date; }
+    // charm sets come one at a time: keep the ones received before, replace same-named ones
+    if (d.charmSets) fr.charmSets = [...(before.find((x) => x.name === d.name)?.charmSets || []).filter((a) => !d.charmSets.some((b) => b.name === a.name)), ...d.charmSets];
     if (d.ownedW) fr.ownedW = d.ownedW;
     if (d.itemsChk) fr.itemsChk = d.itemsChk; else if (d.items) delete fr.itemsChk;
     save(); routes.share();
+    // show the row that was added / updated (the toast at the bottom would cover the list otherwise)
     toast(`${d.name} のデータを読み込みました`, { label: "元に戻す", run: () => { state.friends = before; save(); render(); } });
+    const row = view.querySelector(`[data-fr="${state.friends.indexOf(fr)}"]`);
+    if (row) { row.classList.add("flash"); requestAnimationFrame(() => row.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })); }
   };
   $("#rd").onclick = () => readFriend($("#in").value);
   view.querySelectorAll("[data-preset-fr]").forEach((b) => (b.onclick = () => readFriend(D.presets[+b.dataset.presetFr].text, true)));
@@ -3721,7 +3812,7 @@ loadData().then(async () => {
   Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
     hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
   refreshHave(); // the 雑貨屋 (shop) list counts too
-  try { const mod = await import("./rank.js?v=1.0.4"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  try { const mod = await import("./rank.js?v=1.0.5"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
   loadTick();
   render();
   // iPhone home-screen app: after a reload the first drawing sometimes stays unpainted until a tap; nudge a repaint

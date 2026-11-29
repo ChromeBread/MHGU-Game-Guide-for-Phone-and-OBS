@@ -142,6 +142,8 @@ details[open]:not(.rrow):not(.tarow) > summary { margin-bottom: 6px; }
 @media (prefers-reduced-motion: no-preference) { .chip, button { transition: background-color .15s; } }
 @media (min-width: 700px) { .tabs a { font-size: 12px; } }
 #toast[hidden] { display: none; }
+/* while a toast is up, leave room under the page so the last rows can scroll above it */
+body:has(#toast:not([hidden])) #view { padding-bottom: 110px; }
 a { color: var(--accent); }
 a.chip { text-decoration: none; color: var(--ink); }
 .btn { display: inline-flex; align-items: center; text-decoration: none; }
@@ -231,7 +233,11 @@ a.chip { text-decoration: none; color: var(--ink); }
 .rname { overflow-wrap: anywhere; }
 .rdet { padding: 6px 4px 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .rtotal { font-weight: 700; padding: 4px 0; }
-.rplus { color: var(--water); font-weight: 700; } .rminus { color: var(--warn); font-weight: 700; } .rzero { color: var(--muted); }
+/* resistances: the element is a filled tag, the number is plain ink (plus) or warn red (minus), so
+   火 (red) and 水 (blue) never read as minus / plus */
+.rplus { color: var(--ink); font-weight: 700; } .rminus { color: var(--warn); font-weight: 700; } .rzero { color: var(--muted); }
+.elb { display: inline-block; min-width: 1.3em; padding: 0 .2em; margin-right: 2px; border-radius: 4px; text-align: center; font-weight: 700; color: var(--bg) !important; line-height: 1.35; }
+.elb.el-火 { background: var(--fire); } .elb.el-水 { background: var(--water); } .elb.el-雷 { background: var(--thunder); } .elb.el-氷 { background: var(--ice); } .elb.el-龍 { background: var(--dragon); }
 .sl { font-size: 10px; letter-spacing: -1px; } .sl2 { color: var(--accent); } .sl3 { color: var(--good); font-weight: 700; }
 .rres { margin: 2px 0; }
 /* 進行チェック: the quest detail link looks like a button, apart from the checkbox row */
@@ -319,3 +325,10 @@ html.nobg .table-wrap th, html.nobg .table-wrap td:first-child { background: var
 .lvnav { order: -1; flex-basis: 100%; display: flex; justify-content: space-between; gap: 12px; font-size: 12px; margin: -4px 0 2px; }
 .lvnav a { color: var(--bar-ink); opacity: .85; text-decoration: none; max-width: 48%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px 0; }
 .lvnav .down { text-align: right; margin-left: auto; }
+
+/* friends list on 友達と見せ合う: each row is a tappable card, the row just loaded flashes */
+.frlist li a { border: 1px solid var(--brass); border-radius: 10px; background: var(--card); margin: 6px 0; padding: 10px 12px; }
+.frlist li { border: 0; }
+.frlist li.flash a { animation: frflash 2.4s ease-out; }
+@keyframes frflash { 0%, 40% { background: var(--accent); color: var(--accent-ink); } 100% { background: var(--card); } }
+@media (prefers-reduced-motion: reduce) { .frlist li.flash a { animation: none; outline: 3px solid var(--accent); } }

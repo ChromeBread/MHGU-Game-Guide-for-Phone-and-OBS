@@ -3,7 +3,7 @@
 // "KARITOMO1 {json}". Cleared quests are a bitset over the sorted quest ids so the text
 // stays short enough for one chat message.
 
-export const KINDS = { sets: "マイセット", charms: "護石", owned: "作成済み装備", cleared: "進行チェック", itemSets: "アイテムマイセット", dl: "配信クエスト", items: "アイテム所持数", card: "ギルドカード" };
+export const KINDS = { sets: "マイセット", charms: "護石", charmSets: "護石セット", owned: "作成済み装備", cleared: "進行チェック", itemSets: "アイテムマイセット", dl: "配信クエスト", items: "アイテム所持数", card: "ギルドカード" };
 const MARK = "KARITOMO1 ";
 
 const yymmdd = (d) => `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
@@ -24,6 +24,7 @@ export function encodeShare(state, kinds, name, questIds, now = new Date()) {
   const d = { name, date: yymmdd(now) };
   if (kinds.includes("sets")) d.sets = state.sets;
   if (kinds.includes("charms")) d.charms = state.charms;
+  if (kinds.includes("charmSets")) d.charmSets = state.charmSets || [];
   if (kinds.includes("owned")) { d.owned = state.owned; d.ownedW = state.ownedW; }
   if (kinds.includes("cleared")) { d.cleared = packBits(all, new Set(state.cleared)); d.nq = all.length; }
   if (kinds.includes("itemSets")) d.itemSets = state.itemSets || [];
@@ -80,6 +81,9 @@ export function decodeShare(text, questIds) {
     name: str(s.name, 20) || "セット",
     items: s.items.filter((x) => Array.isArray(x) && typeof x[0] === "string" && x[0]).slice(0, 32).map(([n, c]) => [str(n, 20), count(c)]),
   }));
+  // charm sets: [{name, text}], text = one charm per line in the other simulator's export format
+  if (Array.isArray(d.charmSets)) out.charmSets = d.charmSets.filter((s) => s && typeof s.text === "string").slice(0, 50).map((s) => ({
+    name: str(s.name, 20) || "セット", text: s.text.split("\n").slice(0, 2300).map((l) => l.slice(0, 120)).join("\n") }));
   if (Array.isArray(d.charms)) out.charms = d.charms.slice(0, 1500).map(charm);
   if (Array.isArray(d.owned)) out.owned = d.owned.slice(0, 2000).map((x) => str(x)).filter(Boolean);
   if (d.ownedW && typeof d.ownedW === "object") out.ownedW = Object.fromEntries(Object.entries(d.ownedW).slice(0, 3000).filter(([, v]) => Number.isInteger(v)).map(([k, v]) => [str(k, 80), v]));

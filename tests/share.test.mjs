@@ -73,3 +73,11 @@ console.log("share presets ok");
   assert.deepEqual(bad.card.monsters, [["a", null, 3, 0]]);
   console.log("share card/items ok");
 }
+// one charm set travels as {name, text}; text keeps the other simulator's format
+{
+  const set = { name: "A", text: ",0,匠,4,痛撃,3\n,2,攻撃,7" };
+  const d = decodeShare(encodeShare({ charmSets: [set] }, ["charmSets"], "D", quests), quests);
+  assert.deepEqual(d.charmSets, [set]);
+  assert.deepEqual(decodeShare('KARITOMO1 {"charmSets":[{"name":1,"text":"x"},{"text":5}]}', quests).charmSets, [{ name: "セット", text: "x" }]);
+  console.log("share charm sets ok");
+}
