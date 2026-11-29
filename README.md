@@ -20,6 +20,19 @@ A pocket hunting notebook made for a group of four friends who hunt together. It
 - **Share with friends** – turn your mysets, charms, crafted gear, progress and item counts into a text you can paste into a chat. Friends' data is stored separately from yours and can be compared side by side.
 - **Display** – light and dark mode, text size, and a transparent background option.
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="docs/screenshots/gu-1-weapon-monsters.png" alt="Weapon page: monsters this weapon is good against, with the breakdown of a score opened" width="260"></td><td><img src="docs/screenshots/gu-2-quest.png" alt="Quest page: target, sub quest, handy items and the map" width="260"></td><td><img src="docs/screenshots/gu-3-monsters.png" alt="Monster list with the elemental weakness chart" width="260"></td>
+</tr>
+<tr><td>Weapon: best monsters and the damage breakdown</td><td>Quest: what to bring and the map</td><td>Monsters: weakness chart</td></tr>
+<tr>
+<td><img src="docs/screenshots/gu-4-map.png" alt="Map page: area links, the secret area and gathering notes" width="260"></td><td><img src="docs/screenshots/gu-5-notes.png" alt="Mechanics notes and calculators menu" width="260"></td><td><img src="docs/screenshots/gu-6-pouch.png" alt="Recommendations: suggested item pouch for Heavy Bowgun" width="260"></td>
+</tr>
+<tr><td>Maps: area links and the secret area</td><td>Mechanics notes and calculators</td><td>Recommendations: a full item pouch</td></tr>
+</table>
+
 ## Use it on stream (OBS)
 
 Use one page to touch (a custom dock) and another page to show (a browser source). The shown page follows the dock: the page you open, how far you scroll and simulator searches. No WebSocket setup is needed.

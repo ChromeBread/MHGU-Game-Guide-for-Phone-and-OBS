@@ -73,6 +73,7 @@ export function decodeShare(text, questIds) {
     name: str(s.name) || "セット", pieces: s.pieces.map((p) => str(p)), charm: charm(s.charm),
     decos: (Array.isArray(s.decos) ? s.decos : []).filter((x) => Array.isArray(x)).slice(0, 30).map(([src, n]) => [typeof src === "number" ? src : str(src, 10), str(n)]),
     torsoUps: s.torsoUps | 0,
+    ...(s.targets && typeof s.targets === "object" ? { targets: Object.fromEntries(Object.entries(s.targets).filter(([, v]) => Number.isInteger(v)).slice(0, 20).map(([k, v]) => [str(k, 20), Math.max(-30, Math.min(30, v))])) } : {}),
     ...(typeof s.weapon === "string" ? { weapon: str(s.weapon) } : {}),
     ...(typeof s.style === "string" ? { style: str(s.style, 10) } : {}),
   }));

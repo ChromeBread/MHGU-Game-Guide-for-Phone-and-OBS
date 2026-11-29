@@ -1,22 +1,22 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.12";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.12";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.12";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.12";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.12";
-import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.12";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.12";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.12";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.12";
-import { renderCalc } from "./calc.js?v=1.0.12";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.12";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.12";
-import * as dbg from "./debug.js?v=1.0.12";
-import { adviseQuest, recommendPouch, questSkills, autoArts, weaponChoices, weaponSkills, artSkills } from "./advice.js?v=1.0.12";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.13";
+import { LANG, setLang, isEn, t, tf, nm, trText, translateDom, watchDom } from "./i18n.js?v=1.0.13";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.13";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.13";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.13";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.13";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.13";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.13";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.13";
+import { renderCalc } from "./calc.js?v=1.0.13";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.13";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.13";
+import * as dbg from "./debug.js?v=1.0.13";
+import { adviseQuest, recommendPouch, questSkills, autoArts, weaponChoices, weaponSkills, artSkills } from "./advice.js?v=1.0.13";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.12";
+const VERSION = "1.0.13";
 const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
@@ -980,6 +980,7 @@ function presetTargets(effects) {
 // Skills a myset activates, worked out from its armor, decorations and charm (sets read from friends or
 // videos have no saved targets); the targets saved with the set are the fallback.
 function mysetTargets(set) {
+  if (set.targets && Object.keys(set.targets).length) return set.targets; // read from the game screen or saved with the set
   const r = setToResult(set);
   if (!r) return set.targets || {};
   const out = Object.fromEntries(activated(totals(r), D.skills).filter((e) => e.pts > 0).map((e) => [e.tree, e.pts]));
@@ -1240,7 +1241,7 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.12", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.13", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
@@ -1278,7 +1279,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.12", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.13", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1312,7 +1313,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.12", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.13", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -1543,7 +1544,12 @@ function setView(s, owned, footer, mine, hv = have, who = "自分") {
     const [r] = recommendQuests(D, id, pool, 1, true);
     return (r ? `<a class="ruby" href="#find/quest/${r.q.id}">→ ${esc(r.q.name)}${capMark(r.q)}（${esc(r.how)}）</a>` : "") + farmExtras(id, r);
   };
-  view.innerHTML = wLine + resultCard(r, totals(r), 1).replace("<b class=\"grow\">#1</b>", `<b class="grow">${esc(s.name)}</b>`) + `
+  // sets read from a video have no decorations / charm skills: show the skills the game screen listed
+  const read = s.targets && !s.decos?.length && !Object.keys(s.charm?.skills || {}).length
+    ? activated(s.targets, D.skills).filter((e) => e.pts > 0) : [];
+  const readLine = read.length ? `<div class="card"><b>発動スキル（ゲームの画面）</b><div class="chips">${read.map((e) => `<span class="chip on">${esc(e.name)}</span>`).join("")}</div>
+    <p class="muted">装飾品と護石のスキルはデータに入っていないので、下の計算（防具だけ）とは違います。シミュの「マイセットのスキル」ではこちらを使います。</p></div>` : "";
+  view.innerHTML = wLine + readLine + resultCard(r, totals(r), 1).replace("<b class=\"grow\">#1</b>", `<b class="grow">${esc(s.name)}</b>`) + `
     <h2>作成済み</h2><div class="chips">${r.pieces.map((a) => mine
       ? `<label class="chip"><input type="checkbox" data-own="${esc(a.name)}" ${owned.has(a.name) ? "checked" : ""}> ${PARTS[a.part]} ${esc(a.name)}</label>`
       : `<span class="chip ${owned.has(a.name) ? "on" : ""}">${PARTS[a.part]} ${esc(a.name)} ${owned.has(a.name) ? "✓" : "まだ"}</span>`).join("")}</div>
@@ -1792,8 +1798,8 @@ function bowgunHtml(w) {
     <tr><td>反動</td>${w.levels.map((l) => `<td>${esc(l.recoil || "-")}</td>`).join("")}</tr>
     <tr><td>ブレ</td>${w.levels.map((l) => `<td>${esc(l.dev || "-")}</td>`).join("")}</tr>
     ${names.map((k) => `<tr><td><a href="#find/ammo/${encodeURIComponent(k)}">${esc(k)}</a></td>${w.levels.map((l) => `<td>${cap(l, k)}</td>`).join("")}</tr>`).join("")}
-    <tr><td>${sp}</td>${w.levels.map((l) => `<td style="white-space:normal">${(l.special || []).map(([n, v, r]) => `${esc(n)} ${esc(v)}${r ? ` ${esc(r)}` : ""}`).join("<br>")}</td>`).join("")}</tr>
-    <tr><td>内蔵弾</td>${w.levels.map((l) => `<td style="white-space:normal">${(l.builtin || []).map(([n, v]) => `${esc(n)} ${esc(v)}`).join("<br>")}</td>`).join("")}</tr>
+    <tr><td>${sp}</td>${w.levels.map((l) => `<td style="white-space:normal">${(l.special || []).map(([n, v, r]) => `${esc(nm(n))} ${esc(isEn() ? v.replace("力", "% power") : v)}${r ? ` ${esc(t(r))}` : ""}`).join("<br>")}</td>`).join("")}</tr>
+    <tr><td>内蔵弾</td>${w.levels.map((l) => `<td style="white-space:normal">${(l.builtin || []).map(([n, v]) => `${esc(nm(n))} ${esc(v)}`).join("<br>")}</td>`).join("")}</tr>
     </table></div><p class="muted">数字は装填数。弾の名前を押すと、その弾を撃てるほかのボウガンを出します。<a href="#spec/bowgun">リロードと反動のしくみ ›</a></p>`;
 }
 
@@ -2134,7 +2140,8 @@ function condHtmlRef(ref, done, N) {
   if (v && qs.some((x) => x.vendor === v)) qs = qs.filter((x) => x.vendor === v);
   if (star) { const tab = `${g ? "G" : ""}${star}`; const t2 = qs.filter((x) => N(x.tab) === N(tab)); if (t2.length) qs = t2; }
   const q = qs[0], rank = star ? `${t(v || "集会所")} ${g ? "G" : ""}${star.slice(1)}★ ` : v ? `${t(v)} ` : "";
-  return q ? `${rank}"<a href="#find/quest/${q.id}">${done.has(q.id) ? "✓ " : ""}${esc(nm(q.name))}</a>"` : esc(`${rank}"${name}"`);
+  // no quest of that exact name: translate the text itself (several names in one 「」 are split on 、)
+  return q ? `${rank}"<a href="#find/quest/${q.id}">${done.has(q.id) ? "✓ " : ""}${esc(nm(q.name))}</a>"` : esc(`${rank}"${name.split("、").map((x) => trText(x)).join(", ")}"`);
 }
 // Quests named in a condition text (same matching as condHtml).
 function condQuests(text) {
@@ -2673,7 +2680,7 @@ function mapLegend(layout, mp, rank, showHikyo = true) {
   return parts.length ? `<p class="muted" style="text-align:center">${parts.join("　")}</p>` : "";
 }
 // One gathered item as a chip; charms (お守り) stand out so they are easy to spot among many items.
-const itemChip = (id, pct, qty = 1) => `<a class="chip${/お守り/.test(itemName(id)) ? " charm" : ""}" href="#find/item/${id}">${esc(itemName(id))}${qty > 1 ? `×${qty}` : ""} ${pct}%</a>`;
+const itemChip = (id, pct, qty = 1) => `<a class="chip${/お守り/.test(D.items[id] || "") ? " charm" : ""}" href="#find/item/${id}">${esc(itemName(id))}${qty > 1 ? `×${qty}` : ""} ${pct}%</a>`;
 // Gathering spots of one area (data/gather.json): each spot has its own table; some spots pick one of
 // several tables by chance. n = how many times the spot can be gathered.
 function spotsHtml(map, no, rank) {
@@ -2956,7 +2963,7 @@ function adviceGear(a, toSim) {
     const params = simParams();
     Object.assign(state.prefs, saved); // the simulator's own inputs stay as they were until 「シミュで開く」
     worker?.terminate();
-    worker = new Worker("js/sim-worker.js?v=1.0.12", { type: "module" });
+    worker = new Worker("js/sim-worker.js?v=1.0.13", { type: "module" });
     box.innerHTML = `<p class="muted">探しています…（スキル${k}つ: ${esc(use.map(label).join("・"))}）</p>`;
     const found = [];
     worker.onmessage = (e) => {
@@ -3927,7 +3934,7 @@ loadData().then(async () => {
   Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
     hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
   refreshHave(); // the 雑貨屋 (shop) list counts too
-  try { const mod = await import("./rank.js?v=1.0.12"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  try { const mod = await import("./rank.js?v=1.0.13"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
   loadTick();
   render();
   // iPhone home-screen app: after a reload the first drawing sometimes stays unpainted until a tap; nudge a repaint

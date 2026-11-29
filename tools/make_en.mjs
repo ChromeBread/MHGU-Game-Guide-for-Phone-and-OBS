@@ -124,7 +124,14 @@ const texts = {};
   const tok = gu("hunterarts.html").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, "|").split("|").map((x) => unesc(x.replace(/\s+/g, " "))).filter(Boolean);
   const arts = [];
   tok.forEach((x, i) => { if (/^\d+pts$/.test(x)) arts.push({ name: tok[i - 1], desc: tok.slice(i + 1, i + 4).find((y) => y.length > 12) }); });
+  // arts added in XX had other English names in the name source; the Switch list names them like this
+  // (checked by weapon and gauge points I–III)
+  const XX_ARTS = { ムーンブレイク: "Moonbreaker", 妖刀羅刹: "Devouring Demon", 混沌の刃薬: "Chaos Oil", ラセンザン: "Spiral Slice", インパクトプルス: "Impact Press",
+    アニマートハイ: "Invigoration", 治癒の盾: "Healing Shield", ＡＡフレア: "AA Flare", チェインソーサー: "Ripper Shield", 覚蟲強化: "Bug Majeure",
+    チャージショット: "Charge Shot", 射突型裂孔弾: "Void Piercer", 身躱し射法: "Tactical Retreat" };
   for (const a of ours("huntarts")) {
+    const base = XX_ARTS[a.name.slice(0, -1)];
+    if (base) names[a.name] = `${base} ${"I".repeat("ⅠⅡⅢ".indexOf(a.name.slice(-1)) + 1)}`;
     const hit = arts.find((g) => !g.used && g.name === names[a.name]);
     if (hit?.desc) { hit.used = true; texts[a.desc] = hit.desc; }
   }

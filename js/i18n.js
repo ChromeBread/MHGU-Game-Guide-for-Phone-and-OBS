@@ -8,9 +8,11 @@ export function setLang(lang, uiStrings = {}, gameNames = {}) {
   LANG = lang === "gu" ? "gu" : "xx";
   ui = uiStrings; names = gameNames; patterns = null;
   // the same names written with other character forms (調合書１ / 調合書①, full-width letters)
-  namesN = {}; for (const [k, v] of Object.entries(names)) namesN[k.normalize("NFKC")] ??= v;
+  namesN = {}; for (const [k, v] of Object.entries(names)) namesN[nkey(k)] ??= v;
   document.documentElement.lang = LANG === "gu" ? "en" : "ja";
 }
+// name lookup key: other character forms, spaces and "・・・" vs "…" do not matter (剛拳爆砕！ ブラキディオス)
+const nkey = (k) => k.normalize("NFKC").replace(/\s+/g, "").replace(/・・・|\.\.\./g, "…");
 export const isEn = () => LANG === "gu";
 export const t = (ja) => (LANG === "gu" && ui[ja]) || ja;
 export const nm = (ja) => (LANG === "gu" && names[ja]) || ja;
@@ -41,7 +43,7 @@ export function trText(s) {
   // ammo / coating names appear as "LV1通常弾" or "通常弾 LV1"; the name table has "LV1 通常弾"
   const a = core.match(/^LV(\d)\s*(\S.*)$/), b = core.match(/^(\S.*?)\s*LV(\d)$/);
   const lv = a ? [a[0], a[1], a[2]] : b ? [b[0], b[2], b[1]] : null;
-  let out = ui[core] || names[core] || namesN[core.normalize("NFKC")] || (lv && names[`LV${lv[1]} ${lv[2]}`]);
+  let out = ui[core] || names[core] || namesN[nkey(core)] || (lv && names[`LV${lv[1]} ${lv[2]}`]);
   // "A / B / C" (myset pieces): each part on its own (names without an English form stay as they are)
   if (!out && core.includes(" / ")) {
     const parts = core.split(" / "), done = parts.map((x) => trText(x));
@@ -62,7 +64,31 @@ export function trText(s) {
       break;
     }
   }
+  if (!out) out = trParts(core);
   return out ? s.replace(core, out) : s;
+}
+// Text built from several names: "A、B" / "A・B" lists, space-separated "skill+3" tokens (charm lines) and a
+// trailing " ×" (remove buttons). Only used when every Japanese part has a translation.
+function trParts(core) {
+  const x = core.match(/^(.+) ×$/);
+  if (x) { const r = trText(x[1]); return r !== x[1] ? `${r} ×` : null; }
+  for (const sep of ["　", "／", "、", "・", " "]) {
+    if (!core.includes(sep)) continue;
+    const parts = core.split(sep), done = parts.map(trToken);
+    if (done.every((d, i) => d !== null && (!JP.test(d) || d !== parts[i])) && done.some((d, i) => d !== parts[i])) return done.join(sep === "、" ? ", " : sep === "・" ? " · " : sep === "／" ? " / " : sep);
+  }
+  return null;
+}
+// one part of such a list: a known text or name, "name+3", or text without Japanese; null = cannot translate
+function trToken(p) {
+  if (!JP.test(p)) return p;
+  const r = ui[p] || names[p] || namesN[nkey(p)];
+  if (r) return r;
+  const m = p.match(/^(.+?)([+-]\d+|[×○◎△]+)$/); // "skill+3", weakness marks "火◎"
+  if (m && (ui[m[1]] || names[m[1]])) return (ui[m[1]] || names[m[1]]) + m[2];
+  if (!patterns) compile();
+  for (const q of patterns) if (q.re.test(p)) { const t2 = trText(p); return t2 !== p ? t2 : null; }
+  return null;
 }
 // a value inside a pattern: "A、B、C" lists are split only when every part has a translation
 function trList(v) {

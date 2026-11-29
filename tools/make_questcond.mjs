@@ -34,6 +34,9 @@ for (const f of readdirSync(dir).filter((x) => x.endsWith(".html"))) {
     for (const q of cands) out[q.id] ||= strip(cond);
   }
 }
+// quest names misspelled in the source text, so their links can find the quest
+const TYPOS = [["「ばっくん！テツカブラ」", "「ぱっくん！ テツカブラ」"], ["「縄張りに侵入するべからず」", "「縄張りに進入するべからず」"], ["「黒き渦」", "「黒き禍」"], ["「素敵な電竜頭」", "「素敵な素敵な電竜頭」"]];
+for (const id of Object.keys(out)) for (const [a, b] of TYPOS) out[id] = out[id].split(a).join(b);
 writeFileSync(new URL("data/questcond.json", root), JSON.stringify(out) + "\n");
 console.log(`conditions for ${Object.keys(out).length} quests; not matched: ${miss.length}`);
 if (miss.length) console.log(miss.slice(0, 30).join("\n"));
