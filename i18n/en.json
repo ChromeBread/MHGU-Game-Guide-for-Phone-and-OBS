@@ -1,4 +1,5 @@
 {
+ "{s}がこのマップでどのエリアへ移動するかは、まだデータがありません（はじめのエリアだけ出しています。移動しないわけではありません）。": "There is no data yet on which areas {s} moves through on this map (only the starting area is shown; it does move).",
  "{n}個（上限{n}個をこえた{n}個は使いません）": "{n} (over the limit of {n}: {n} not used)",
  "名前を押すと、その人のマイセット・護石・進行を見られます。": "Tap a name to see that person's sets, charms and progress.",
  "開く ›": "Open ›",

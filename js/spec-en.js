@@ -141,7 +141,7 @@ export const TOPICS_EN = {
       <p>This app switches between the Japanese version (XX) and the English version (GU) under Settings → Language. The data is the same; names and text change.</p>
       <h2>What is the same</h2>
       <ul>
-        <li>GU and XX players can join the same Hub and play together (checked by the user).</li>
+        <li>GU and XX players can join the same Hub and play together.</li>
         <li>Monsters, weapons, armor, skills and quests are almost the same. Differences found will be added here.</li>
       </ul>
       <h2>Names</h2>
@@ -151,7 +151,7 @@ export const TOPICS_EN = {
         <li>Examples: 集会所 → Hub, 村 → Village, ニャンター → Prowler, ★1 → 1★, G級 → G Rank.</li>
       </ul>
       <h2>Event quests given out only in Japan</h2>
-      <p>Some download quests, such as collaborations, were only given out in Japan (checked by the user). GU leaves out these quests and the gear made only from their rewards. XX shows everything.</p>
+      <p>Some download quests, such as collaborations, were only given out in Japan. GU leaves out these quests and the gear made only from their rewards. XX shows everything.</p>
       ${jp.length ? `<p class="muted">Japan-only event quests missing from the GU quest list (${jp.length}):</p><ul lang="ja">${jp.map((q) => `<li>${esc(q.name)}</li>`).join("")}</ul>` : ""}`;
     },
   },
