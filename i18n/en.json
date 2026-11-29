@@ -1,4 +1,9 @@
 {
+ "砂漠（昼で暑い）": "Desert (daytime, hot)",
+ "砂漠のエリア6は寒い": "Desert area 6 is cold",
+ "砂漠は昼で暑い": "The desert is hot (daytime)",
+ "エリア6は寒い": "Area 6 is cold",
+ "エリア{s}は寒い（ホットドリンク）": "area {s} is cold (Hot Drink)",
  "暑いマップ（クーラードリンク）": "A hot map (Cool Drink)",
  "寒いマップ（ホットドリンク）": "A cold map (Hot Drink)",
  "一部のエリアが寒い（ホットドリンク）": "Some areas are cold (Hot Drink)",

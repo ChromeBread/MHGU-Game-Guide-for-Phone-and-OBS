@@ -1,8 +1,8 @@
 // Quest preparation advice from one player's data (own or a friend's): which owned weapon / equipment
 // myset / item myset to take for a quest with a chosen weapon type, what to make next, and which event
 // quests (downloaded or not) fight the same monsters. No DOM, so tests can run it in node.
-import { score } from "./rank.js?v=1.0.8";
-import { canMake } from "./unlock.js?v=1.0.8";
+import { score } from "./rank.js?v=1.0.9";
+import { canMake } from "./unlock.js?v=1.0.9";
 
 const GUNS = new Set(["ライトボウガン", "ヘビィボウガン", "弓"]);
 // Armor to make next: per part, makeable pieces (by this player's materials) not made yet that have more
@@ -40,7 +40,9 @@ export function itemNeeds(q) {
   const needs = [];
   if (HOT.has(q.map)) needs.push({ any: ["クーラードリンク"], why: "暑いマップ" });
   if (COLD.has(q.map)) needs.push({ any: ["ホットドリンク"], why: "寒いマップ" });
-  if (DESERT.has(q.map)) needs.push({ any: ["クーラードリンク", "ホットドリンク"], why: "砂漠（昼は暑く夜は寒い）", soft: true });
+  // MHX / MHXX quests are always daytime, so the deserts are hot (砂漠 also has the cold area 6)
+  if (DESERT.has(q.map)) needs.push({ any: ["クーラードリンク"], why: "砂漠（昼で暑い）" });
+  if (q.map === "砂漠") needs.push({ any: ["ホットドリンク"], why: "砂漠のエリア6は寒い", soft: true });
   const captureOnly = /捕獲/.test(q.goal) && !/狩猟|討伐/.test(q.goal);
   if (captureOnly) needs.push({ any: ["捕獲用麻酔玉"], why: "捕獲クエスト" }, { any: ["落とし穴", "シビレ罠"], why: "捕獲クエスト" });
   if (q.kind === "採集") needs.push({ any: ["ピッケルグレート", "ピッケル", "虫あみグレート", "虫あみ"], why: "採集クエスト" });
@@ -82,8 +84,8 @@ export function recommendPouch(D, q, type, gun = null, notes = {}) {
     all("shock") ? it("トラップツール", "シビレ罠が効かない相手（落とし穴の調合用）", 2) : it("シビレ罠", "動きを止める・捕獲", 1),
     all("pit") ? it("ネット", "落とし穴が効かない相手（シビレ罠の調合用）") : it("落とし穴", "動きを止める・捕獲", 1),
     it("捕獲用麻酔玉", "捕獲", 8), it("モドリ玉", "ベースキャンプに戻る", 1), it("大タル爆弾Ｇ", "寝ているときの大ダメージ", 2), it("小タル爆弾", "大タル爆弾の起爆・眠りを起こす"),
-    hot || desert ? it("クーラードリンク", hot ? "暑いマップ" : "砂漠の昼は暑い", 5) : cold ? it("ホットドリンク", "寒いマップ", 5) : it("生命の粉塵", "仲間ごと体力回復", 3),
-    desert ? it("ホットドリンク", "砂漠の夜は寒い", 5) : it("ハチミツ", "回復薬グレートの調合用"),
+    hot || desert ? it("クーラードリンク", hot ? "暑いマップ" : "砂漠は昼で暑い", 5) : cold ? it("ホットドリンク", "寒いマップ", 5) : it("生命の粉塵", "仲間ごと体力回復", 3),
+    q.map === "砂漠" ? it("ホットドリンク", "エリア6は寒い", 5) : it("ハチミツ", "回復薬グレートの調合用"),
   ];
   let ammo;
   if (bow) {
