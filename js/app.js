@@ -1,22 +1,22 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.7";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.7";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.7";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.7";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.7";
-import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.7";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.7";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.7";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.7";
-import { renderCalc } from "./calc.js?v=1.0.7";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.7";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.7";
-import * as dbg from "./debug.js?v=1.0.7";
-import { adviseQuest, recommendPouch, questSkills, autoArts, weaponChoices, weaponSkills, artSkills } from "./advice.js?v=1.0.7";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.8";
+import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.8";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.8";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.8";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.8";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.8";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.8";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.8";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.8";
+import { renderCalc } from "./calc.js?v=1.0.8";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.8";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.8";
+import * as dbg from "./debug.js?v=1.0.8";
+import { adviseQuest, recommendPouch, questSkills, autoArts, weaponChoices, weaponSkills, artSkills } from "./advice.js?v=1.0.8";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.7";
+const VERSION = "1.0.8";
 const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
@@ -1232,7 +1232,7 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.8", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
@@ -1270,7 +1270,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.8", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1304,7 +1304,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.8", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -1962,6 +1962,7 @@ function prepIcons(monIds, map, fixedGear = false) {
   if (N.hot.includes(map)) plain("🧊", "クーラー", "暑い");
   if (N.cold.includes(map)) plain("🔥", "ホット", "寒い");
   if (N.hotcold.includes(map)) { plain("🧊", "クーラー", "昼"); plain("🔥", "ホット", "夜"); }
+  else if (!N.hot.includes(map) && !N.cold.includes(map) && D.mapLayouts?.[map]?.cold) plain("🔥", "ホット", `寒いエリア ${D.mapLayouts[map].cold.join("・")}`);
   if (!icons.length) return "";
   return `<h2>${fixedGear ? "アイテムの効き目" : "持っていくと便利"}</h2>
     ${fixedGear ? `<p class="muted">このクエストは武器ごとに決まった装備・支給品で戦うので、アイテムは持ち込めません。支給品に罠や閃光玉があるときの効き目の目安です。</p>` : ""}
@@ -1986,7 +1987,9 @@ function questMapHtml(q, pick = 0) {
   const n = layout.nodes;
   const cls = (no) => [cur.start.includes(no) ? "start" : "", cur.move.includes(no) ? "move" : "", cur.rest.includes(no) ? "rest" : ""].join(" ");
   const N = D.notes;
-  const climate = N.hot.includes(q.map) ? "マップ全体が暑い（クーラードリンク）" : N.cold.includes(q.map) ? "マップ全体が寒い（ホットドリンク）" : N.hotcold.includes(q.map) ? "昼は暑く（クーラードリンク）、夜は寒い（ホットドリンク）" : "";
+  const perArea = !!(layout.cold || layout.hot || layout.hotcold);
+  const climate = N.hot.includes(q.map) ? (perArea ? "暑いマップ（クーラードリンク）" : "マップ全体が暑い（クーラードリンク）") : N.cold.includes(q.map) ? (perArea ? "寒いマップ（ホットドリンク）" : "マップ全体が寒い（ホットドリンク）") : N.hotcold.includes(q.map) ? "昼は暑く（クーラードリンク）、夜は寒い（ホットドリンク）"
+    : layout.cold ? "一部のエリアが寒い（ホットドリンク）" : layout.hot ? "一部のエリアが暑い（クーラードリンク）" : "";
   return `<div id="qmap"><h2>マップと出現エリア</h2>
     ${list.length > 1 ? `<div class="chips">${list.map((x, i) => `<button class="chip ${x === cur ? "on" : ""}" data-qm="${i}">${esc(x.m.name)}</button>`).join("")}</div>` : ""}
     <svg class="mapsvg hab" viewBox="-8 -8 116 116" role="img" aria-label="${esc(cur.m.name)}の出現エリア">
@@ -2943,7 +2946,7 @@ function adviceGear(a, toSim) {
     const params = simParams();
     Object.assign(state.prefs, saved); // the simulator's own inputs stay as they were until 「シミュで開く」
     worker?.terminate();
-    worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
+    worker = new Worker("js/sim-worker.js?v=1.0.8", { type: "module" });
     box.innerHTML = `<p class="muted">探しています…（スキル${k}つ: ${esc(use.map(label).join("・"))}）</p>`;
     const found = [];
     worker.onmessage = (e) => {
@@ -3914,7 +3917,7 @@ loadData().then(async () => {
   Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
     hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
   refreshHave(); // the 雑貨屋 (shop) list counts too
-  try { const mod = await import("./rank.js?v=1.0.7"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  try { const mod = await import("./rank.js?v=1.0.8"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
   loadTick();
   render();
   // iPhone home-screen app: after a reload the first drawing sometimes stays unpainted until a tap; nudge a repaint

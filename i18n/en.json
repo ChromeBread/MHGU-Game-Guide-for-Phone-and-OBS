@@ -1,4 +1,9 @@
 {
+ "暑いマップ（クーラードリンク）": "A hot map (Cool Drink)",
+ "寒いマップ（ホットドリンク）": "A cold map (Hot Drink)",
+ "一部のエリアが寒い（ホットドリンク）": "Some areas are cold (Hot Drink)",
+ "一部のエリアが暑い（クーラードリンク）": "Some areas are hot (Cool Drink)",
+ "寒いエリア {s}": "Cold areas {s}",
  "ゲーム順（スキル1個目を優先）": "Game order (skill 1 first)",
  "ゲーム順（スキル2個目を優先）": "Game order (skill 2 first)",
  "狩技（{n}/{n}）": "Hunter Arts ({n}/{n})",
