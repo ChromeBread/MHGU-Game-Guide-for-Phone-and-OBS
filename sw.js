@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION on every release so old files are replaced.
-const VERSION = "karitomo-1.0.2";
+const VERSION = "karitomo-1.0.3";
 const FILES = [
   "./", "index.html", "css/app.css", "manifest.json", "icon.svg",
   "js/app.js", "js/sim.js", "js/sim-worker.js", "js/unlock.js", "js/kana.js", "js/rank.js", "js/charms.js", "js/share.js", "js/spec.js", "js/spec-en.js", "js/calc.js", "js/dmgcalc.js", "js/i18n.js", "js/plan.js", "js/debug.js", "js/advice.js", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
@@ -28,6 +28,7 @@ self.addEventListener("fetch", (e) => {
     return res;
   });
   const cached = () => caches.match(e.request, { ignoreSearch: true });
-  const slow = new Promise((r) => setTimeout(r, 4000)).then(cached).then((c) => c || net);
+  // the page itself waits less, so a reload on a weak line shows the loading screen instead of a blank one
+  const slow = new Promise((r) => setTimeout(r, e.request.mode === "navigate" ? 1500 : 4000)).then(cached).then((c) => c || net);
   e.respondWith(Promise.race([net, slow]).catch(() => cached()));
 });

@@ -1,22 +1,22 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.2";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.2";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.2";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.2";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.2";
-import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.2";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.2";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.2";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.2";
-import { renderCalc } from "./calc.js?v=1.0.2";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.2";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.2";
-import * as dbg from "./debug.js?v=1.0.2";
-import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.2";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.3";
+import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.3";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.3";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.3";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.3";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.3";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.3";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.3";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.3";
+import { renderCalc } from "./calc.js?v=1.0.3";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.3";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.3";
+import * as dbg from "./debug.js?v=1.0.3";
+import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.3";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.2";
+const VERSION = "1.0.3";
 const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
@@ -121,7 +121,7 @@ function loadTick() {
   const el = view.querySelector(".loading");
   if (!el) return;
   const pct = Math.min(100, Math.round((100 * loadBar.done) / loadBar.total));
-  el.innerHTML = `${esc(isEn() ? "Loading data…" : "データを読み込んでいます…")} ${pct}%<br><progress max="100" value="${pct}" style="width:min(320px,80%)"></progress>`;
+  el.innerHTML = `<p>${esc(window.__loadingEn ? "Loading data…" : "データを読み込んでいます…")} ${pct}%</p><progress max="100" value="${pct}" aria-label="${pct}%"></progress>`;
 }
 const getJson = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(loadTick);
 // GU mode: English UI text and game names (quest and map names come from their own data)
@@ -254,6 +254,8 @@ function render() {
   // pages that are not one of the bottom tabs (おすすめ, 友達, データ編集, 仕様メモ…) need a way back too
   backBtn.hidden = rest.length === 0 && !!document.querySelector(`.tabs a[data-tab="${tab}"]`);
   drawBar(); drawTour();
+  const back = changed && visited.length >= 2 && visited[visited.length - 2] === hash;
+  drawLevels(hash, rest, changed, back);
   if (viewAs !== null && ["edit", "settings", "share", "debug"].includes(tab)) {
     setTitle("友達のデータを表示中");
     view.innerHTML = `<div class="card"><p>このページは自分のデータで使うページです。友達のデータを表示している間は開けません。</p>
@@ -262,10 +264,9 @@ function render() {
   } else (routes[tab] || routes.progress)(...rest);
   view.focus({ preventScroll: true });
   restoreSearch(hash);
-  drawPrevNext(hash);
+  // the title for the 前の階層 / 後の階層 line of other pages
+  if (state.prefs.lvNav?.[hash]) { state.prefs.lvNav[hash].title = titleEl.textContent; save(); }
   if (changed) {
-    if (navReplacing) { navReplacing = false; visited.pop(); }
-    const back = visited.length >= 2 && visited[visited.length - 2] === hash;
     if (back) visited.pop(); else visited.push(hash);
     // a bottom tab opened again returns to where it was too (its page is the same length)
     window.scrollTo(0, back || rest.length === 0 ? scrollMemo[hash] || 0 : 0);
@@ -273,37 +274,58 @@ function render() {
   }
   mirrorOut();
 }
-// 前・次: a page opened from a list (list rows, table, chips) shows the list's previous and next entries in a
-// small line at the top. Moving with them replaces the page in the history, so ← still goes back to the list.
-let navList = null, navReplacing = false;
-const navLabel = (a) => {
-  const el = ((a.closest("li, tr") || a).querySelector(".grow") || a.closest("li, tr") || a).cloneNode(true);
-  el.querySelectorAll('.ruby, [lang="ja"], .pill, .muted, .qclient').forEach((x) => x.remove());
-  const s = el.textContent.replace(/\s+/g, " ").replace(/[›‹]/g, "").trim();
-  return s.length > 18 ? `${s.slice(0, 17)}…` : s;
+// 前の階層 / 後の階層 (a line above the title bar): the page this one was opened from, and the page last opened
+// from this one. Kept per page in prefs.lvNav {hash: {up, down, title}} (last 80 pages), so it works after a reload.
+// A bottom tab opened from the tab bar starts a new chain (no 前の階層).
+const lvNav = document.getElementById("lvnav");
+function drawLevels(hash, rest, changed, back) {
+  const L = (state.prefs.lvNav ||= {});
+  const me = (L[hash] ||= {});
+  // moving up to the page above (by link, not by ←) is not a new level
+  if (changed && !back && lastHash !== null && lastHash !== hash && rest.length && L[lastHash]?.up !== hash) {
+    me.up = lastHash; (L[lastHash] ||= {}).down = hash;
+  }
+  if (changed && rest.length === 0 && !back) delete me.up;
+  const keys = Object.keys(L);
+  if (keys.length > 80) for (const k of keys.slice(0, keys.length - 80)) if (k !== hash) delete L[k];
+  if (!lvNav) return;
+  const link = (h, cls, arrow) => {
+    if (!h || h === hash) return "<span></span>";
+    const label = L[h]?.title || h.slice(1);
+    return `<a class="${cls}" href="${esc(h)}">${arrow === "‹" ? `‹ ${esc(label)}` : `${esc(label)} ›`}</a>`;
+  };
+  const html = me.up || me.down ? `${link(me.up, "up", "‹")}${link(me.down, "down", "›")}` : "";
+  lvNav.innerHTML = html;
+  lvNav.hidden = !html;
+  lvNav.querySelector(".up")?.addEventListener("click", (e) => { if (visited.length >= 2 && visited[visited.length - 2] === me.up) { e.preventDefault(); history.back(); } });
+}
+lvNav?.setAttribute("aria-label", t("前の階層と後の階層"));
+// Fold-outs (<details>) keep the open / closed state the user chose, per tab and heading (prefs.openMemo, 200 at most),
+// also when a page redraws itself. Monster-page sections have their own memory (data-mem).
+// the heading without its counts and badges (「しぼりこみ 防御300以上」 and 「しぼりこみ」 are the same fold-out)
+const openKey = (d) => {
+  const sm = d.querySelector(":scope > summary")?.cloneNode(true);
+  sm?.querySelectorAll(".pill, .muted").forEach((x) => x.remove());
+  return `${location.hash.slice(1).split("/")[0]}|${(sm?.textContent || "").replace(/[0-9０-９,]+/g, "").trim().slice(0, 40)}`;
 };
 view.addEventListener("click", (e) => {
-  const a = e.target.closest('a[href^="#"]');
-  if (!a || a.closest(".pnav")) return;
-  const box = a.closest("ul, ol, table, .chips");
-  if (!box) return;
-  const seen = new Set(), list = [];
-  for (const x of box.querySelectorAll('a[href^="#"]')) {
-    const h = x.getAttribute("href");
-    if (h === "#" || seen.has(h)) continue;
-    seen.add(h); list.push([h, navLabel(x)]);
-  }
-  navList = list.length > 1 ? list : null;
+  const sm = e.target.closest("summary");
+  const d = sm?.parentElement;
+  if (!d || d.tagName !== "DETAILS" || d.dataset.mem !== undefined) return;
+  setTimeout(() => {
+    const m = (state.prefs.openMemo ||= {}), k = openKey(d);
+    delete m[k]; m[k] = d.open;
+    const keys = Object.keys(m);
+    if (keys.length > 200) delete m[keys[0]];
+    save();
+  });
 });
-function drawPrevNext(hash) {
-  const i = navList ? navList.findIndex(([h]) => h === hash) : -1;
-  if (i < 0) return;
-  const [prev, next] = [navList[i - 1], navList[i + 1]];
-  if (!prev && !next) return;
-  const link = (x, cls, txt) => (x ? `<a class="${cls}" href="${esc(x[0])}">${txt}</a>` : "<span></span>");
-  view.insertAdjacentHTML("afterbegin", `<nav class="pnav" aria-label="${t("前と次")}">${link(prev, "prev", `‹ ${esc(prev?.[1] || "")}`)}<span class="muted">${i + 1}/${navList.length}</span>${link(next, "next", `${esc(next?.[1] || "")} ›`)}</nav>`);
-  view.querySelectorAll(".pnav a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); navReplacing = true; location.replace(a.getAttribute("href")); }));
+function restoreOpen() {
+  const m = state.prefs.openMemo;
+  if (!m) return;
+  for (const d of view.querySelectorAll("details:not([data-mem])")) { const v = m[openKey(d)]; if (v !== undefined && d.open !== v) d.open = v; }
 }
+new MutationObserver(restoreOpen).observe(view, { childList: true });
 // Search boxes keep what was typed per page (prefs.qMemo, last 40 pages): opening the page again shows the same hits.
 function restoreSearch(hash) {
   const inp = view.querySelector('input[type="search"]');
@@ -745,7 +767,7 @@ routes.sim = (sub, id) => {
         <div class="muted" style="margin-top:6px">出したくないスキル（この効果が出る組み合わせは出しません）</div>
         <div class="row"><select id="avsel" class="grow"><option value="">（選ぶ）</option>${negEffects().map((e) => `<option value="${esc(e.name)}">${esc(e.name)}（${esc(e.tree)}）</option>`).join("")}</select><button id="avadd">追加</button></div>
         <div class="chips">${(p.avoid || []).map((n) => `<button class="chip" data-unav="${esc(n)}">${esc(n)} ×</button>`).join("")}</div>
-        <label>結果の件数 <select id="lim">${SIM_LIMITS.map((n) => `<option value="${n}" ${(p.limit || 1000) === n ? "selected" : ""}>${n ? fmt(n) + "件まで" : "全部（時間切れまで）"}</option>`).join("")}</select></label>
+        <label>結果の件数 <select id="lim">${SIM_LIMITS.map((n) => `<option value="${n}" ${(p.limit ?? 1000) === n ? "selected" : ""}>${n ? fmt(n) + "件まで" : "全部（時間切れまで）"}</option>`).join("")}</select></label>
         <div class="muted">表示は20件ずつなので、多くしても画面は重くなりません。多いほど検索に時間がかかります（最長2分で打ち切り）。</div>
         <label>HRで絞る <select id="hrcap">${HR_CAPS.map(([v, l]) => `<option value="${v}" ${(p.hrCap || "") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <p class="muted">条件に届かない組み合わせは途中で調べるのをやめるので、検索が速くなります。HRで絞ると、その★までのクエスト（村・特殊許可・DLを含む）を全部クリアした扱いで作れる装備を使います。進行チェックより広く、DLCや全クリア系の装備も出ます。</p></details>
@@ -1111,7 +1133,7 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.3", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
@@ -1149,7 +1171,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.3", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1183,7 +1205,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.3", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -2285,7 +2307,13 @@ function nameParts(name, n) {
   return [...runs.slice(0, longest), ...groups, ...runs.slice(longest + 1)];
 }
 // English name in n pieces: by words when there are enough, else even letter groups (Rath|alos)
+// Hand-picked English cuts (from the user) where the even split reads oddly; used when the piece count matches.
+const EN_CUTS = { Arzuros: "Arz/uros", "Redhelm Arzuros": "Redhelm /Arz/uros", Iodrome: "Iod/rome", Nerscylla: "Ners/cylla",
+  Plesioth: "Plesi/oth", "Rustrazor Ceanataur": "Rustrazor /Cea/nataur", Zinogre: "Zin/ogre", Mizutsune: "Mizu/tsune",
+  "Grimclaw Tigrex": "Grim/claw /Tig/rex", Brachydios: "Brachy/dios", Chameleos: "Chamel/eos", "Ahtal-Ka": "Ahtal-/Ka" };
 function enParts(s, n) {
+  const cut = EN_CUTS[s]?.split("/");
+  if (cut?.length === n) return cut;
   const words = s.match(/\S+\s*/g) || [s];
   if (words.length >= n) return [...words.slice(0, n - 1), words.slice(n - 1).join("")];
   const out = [], len = s.length;
@@ -3693,9 +3721,11 @@ loadData().then(async () => {
   Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
     hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
   refreshHave(); // the 雑貨屋 (shop) list counts too
-  try { const mod = await import("./rank.js?v=1.0.2"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  try { const mod = await import("./rank.js?v=1.0.3"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
   loadTick();
   render();
+  // iPhone home-screen app: after a reload the first drawing sometimes stays unpainted until a tap; nudge a repaint
+  requestAnimationFrame(() => { view.style.opacity = "0.99"; requestAnimationFrame(() => { view.style.opacity = ""; }); });
   if (OBS) mirrorIn(); // open on the page the dock shows
 }).catch((e) => { view.innerHTML = `<p>データを読み込めませんでした。通信状態を確かめて、ページを再読み込みしてください。</p><p class="muted">${esc(e)}</p>`; });
 

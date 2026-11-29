@@ -42,7 +42,7 @@ body {
   padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom));
 }
 .top {
-  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px;
+  position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px 16px; padding-top: calc(10px + env(safe-area-inset-top));
   background: var(--bar-bg); color: var(--bar-ink); border-bottom: 3px double var(--brass);
 }
@@ -106,9 +106,23 @@ tr:nth-child(even) > td { background: var(--zebra); }
 .hi { font-weight: 800; color: var(--warn); }
 .el-火 { color: var(--fire); } .el-水 { color: var(--water); } .el-雷 { color: var(--thunder); } .el-氷 { color: var(--ice); } .el-龍 { color: var(--dragon); }
 details > summary { cursor: pointer; padding: 8px 0; font-weight: 600; min-height: 40px; }
+/* Fold-out rows: the small ▶ was easy to miss, so the whole row looks like a button with a round ⌄ on the right
+   (turns up when open). Rows with their own look (.rrow, .tarow, compact result cards) keep it. */
+details:not(.rrow):not(.tarow) > summary { list-style: none; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border: 1px solid var(--brass); border-radius: 8px; background: var(--chip); }
+details:not(.rrow):not(.tarow) > summary::-webkit-details-marker { display: none; }
+details:not(.rrow):not(.tarow) > summary::after { content: "▼"; margin-left: auto; flex: none; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--brass); color: var(--card); font-size: 11px; line-height: 1; transition: transform .15s; }
+details[open]:not(.rrow):not(.tarow) > summary::after { transform: rotate(180deg); }
+details[open]:not(.rrow):not(.tarow) > summary { margin-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { details > summary::after { transition: none; } }
+.result.compact details > summary { border: 0; background: none; padding: 4px 0 0; }
+.result.compact details > summary::after { width: 20px; height: 20px; font-size: 9px; }
 .pill { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); }
 .big { font-size: 22px; font-weight: 800; }
-.loading { color: var(--muted); }
+/* loading screen (index.html, filled in by loadTick): centred and easy to see, not a faint line at the top */
+.loading { margin: 28vh auto 0; max-width: 340px; text-align: center; font-size: 17px; font-weight: 600; color: var(--ink); }
+.loading progress { width: 100%; height: 12px; accent-color: var(--brass); }
 #toast {
   position: fixed; left: 16px; right: 16px; bottom: calc(var(--tab-h) + 12px + env(safe-area-inset-bottom)); z-index: 9;
   background: var(--ink); color: var(--bg); border-radius: 10px; padding: 10px 14px; display: flex; gap: 12px; align-items: center;
@@ -301,7 +315,7 @@ html.nobg .table-wrap th, html.nobg .table-wrap td:first-child { background: var
 .sharp .s0 { background: #d22; } .sharp .s1 { background: #f80; } .sharp .s2 { background: #ee3; } .sharp .s3 { background: #4c4; }
 .sharp .s4 { background: #39f; } .sharp .s5 { background: #fff; } .sharp .s6 { background: #b5f; }
 
-/* 前・次 line at the top of a page opened from a list */
-.pnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; margin: 0 0 6px; }
-.pnav a { color: var(--muted); text-decoration: none; max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pnav .next { text-align: right; }
+/* 前の階層 / 後の階層: a small line above the title row, inside the sticky title bar */
+.lvnav { order: -1; flex-basis: 100%; display: flex; justify-content: space-between; gap: 12px; font-size: 12px; margin: -4px 0 2px; }
+.lvnav a { color: var(--bar-ink); opacity: .85; text-decoration: none; max-width: 48%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding: 4px 0; }
+.lvnav .down { text-align: right; margin-left: auto; }

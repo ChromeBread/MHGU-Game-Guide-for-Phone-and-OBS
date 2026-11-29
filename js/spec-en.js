@@ -155,6 +155,21 @@ export const TOPICS_EN = {
       ${jp.length ? `<p class="muted">Japan-only event quests missing from the GU quest list (${jp.length}):</p><ul lang="ja">${jp.map((q) => `<li>${esc(q.name)}</li>`).join("")}</ul>` : ""}`;
     },
   },
+  xdiff: {
+    title: "X and XX (Generations and Generations Ultimate)",
+    body: ({ link }) => `
+      <p>XX (Generations Ultimate in English) is the previous game X (Generations) with more added. An X save can be carried over and continued. This app's data is XX's.</p>
+      <h2>Rank</h2>
+      <ul><li><b>G Rank</b> was added (Hub G1★–G4★). It comes after Low and High Rank and has its own G Rank materials.</li></ul>
+      <h2>Hunting styles</h2>
+      <ul><li><b>Valor</b> and <b>Alchemy</b> were added to X's four (Guild, Striker, Aerial, Adept), six in all. How many Hunter Arts each style sets is in the Style box of ${link("advice", "Recommendations")}.</li>
+        <li><b>SP Hunter Arts</b> were added. Set one Hunter Art as SP and using it puts you in SP mode. The gauge it needs is the "SP" number in the Hunter Art list (${link("find/arts", "Hunter Arts")}).</li></ul>
+      <h2>Monsters</h2>
+      <ul><li>The new flagship <b>Valstrax</b> and the new Elder Dragon <b>Ahtal-Ka</b> were added.</li>
+        <li>New Deviants: <b>Bloodbath Diablos</b>, <b>Soulseer Mizutsune</b>, <b>Boltreaver Astalos</b>, <b>Elderfrost Gammoth</b> and <b>Nightcloak Malfestio</b>.</li></ul>
+      <h2>Not covered</h2>
+      <p class="muted">This app has no X data, so it does not compare whether weapon, armor, skill or monster numbers changed from X. Other additions (Hunter Arts, skills, returning monsters and so on) <span class="pill">not confirmed</span></p>`,
+  },
   bowgun: {
     title: "Bowgun reload and recoil",
     body: ({ skill, link }) => `

@@ -9,9 +9,20 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="stylesheet" href="css/app.css">
+<script>
+// Before anything is drawn: the saved light / dark choice (otherwise the page flashes the other colour while
+// the app loads) and the language of the loading text (no saved data = first visit = English).
+(function () {
+  var p = {};
+  try { p = (JSON.parse(localStorage.getItem("karitomo.v1")) || { prefs: { lang: "gu" } }).prefs || {}; } catch (e) { /* storage blocked */ }
+  if (p.theme === "light" || p.theme === "dark") document.documentElement.dataset.theme = p.theme;
+  window.__loadingEn = p.lang === "gu";
+})();
+</script>
 </head>
 <body>
 <header class="top">
+  <nav id="lvnav" class="lvnav" hidden></nav>
   <h1 id="title">ドパ☆ガキ狩友ノート</h1>
   <button id="back" class="icon-btn" aria-label="戻る" hidden>←</button>
   <a href="#find" class="icon-btn" id="searchbtn" aria-label="さがす" title="さがす">⌕</a>
@@ -19,7 +30,8 @@
   <button id="themebtn" class="icon-btn" aria-label="ダークモードにする" title="画面の色">☾</button>
 </header>
 <div id="bar" class="topbar" role="status" hidden></div>
-<main id="view" tabindex="-1"><p class="loading">データを読み込んでいます…</p></main>
+<main id="view" tabindex="-1"><div class="loading card" role="status"><p id="loadmsg">データを読み込んでいます…</p><progress aria-label="読み込み"></progress></div></main>
+<script>if (window.__loadingEn) document.getElementById("loadmsg").textContent = "Loading data…";</script>
 <nav class="tabs" id="tabs" aria-label="メニュー">
   <a href="#progress" data-tab="progress"><span aria-hidden="true">✓</span>進行</a>
   <a href="#sim" data-tab="sim"><span aria-hidden="true">⚙</span>シミュ</a>
@@ -60,6 +72,6 @@
   setTimeout(function () { rescue("15秒たっても始まりませんでした"); }, 15000);
 })();
 </script>
-<script type="module" src="js/app.js?v=1.0.2" onerror="window.__rescue && window.__rescue('アプリのファイルを読み込めませんでした')"></script>
+<script type="module" src="js/app.js?v=1.0.3" onerror="window.__rescue && window.__rescue('アプリのファイルを読み込めませんでした')"></script>
 </body>
 </html>
