@@ -1,8 +1,8 @@
 // Quest preparation advice from one player's data (own or a friend's): which owned weapon / equipment
 // myset / item myset to take for a quest with a chosen weapon type, what to make next, and which event
 // quests (downloaded or not) fight the same monsters. No DOM, so tests can run it in node.
-import { score } from "./rank.js?v=1.0.6";
-import { canMake } from "./unlock.js?v=1.0.6";
+import { score } from "./rank.js?v=1.0.7";
+import { canMake } from "./unlock.js?v=1.0.7";
 
 const GUNS = new Set(["ライトボウガン", "ヘビィボウガン", "弓"]);
 // Armor to make next: per part, makeable pieces (by this player's materials) not made yet that have more
@@ -175,4 +175,65 @@ export function questSkills(mons, notes = {}) {
     if (best[1] >= 20) add(`${best[0]}属性攻撃`, 10, `弱点の${best[0]}属性（肉質${best[1]}）`);
   }
   return out;
+}
+
+// ---- おすすめ chain: weapon type + style -> hunter arts -> weapon -> skills -> pouch -> armor (simulator)
+
+// Hunter arts picked automatically: one tier per art (the highest learned), weapon-type arts first, then
+// the common ones; arts not learned yet only fill empty slots. learned(art) says if this player has it.
+export function autoArts(arts, type, n, learned) {
+  const base = (a) => a.name.replace(/[ⅠⅡⅢ]$/, "");
+  const groups = new Map();
+  for (const a of arts.filter((x) => x.w === type || x.w === "共通")) (groups.get(base(a)) || groups.set(base(a), []).get(base(a))).push(a);
+  const pick = [...groups.values()].map((tiers) => {
+    const got = tiers.filter(learned);
+    return { art: got.length ? got[got.length - 1] : tiers[0], learned: got.length > 0, common: tiers[0].w === "共通" };
+  });
+  pick.sort((x, y) => y.learned - x.learned || x.common - y.common);
+  return pick.slice(0, n).map((x) => x.art.name);
+}
+
+// Weapons to choose from: every weapon of the type at the highest level owned or makeable now.
+export function weaponChoices(D, q, type, who, reach = {}, max = 8) {
+  const monIds = [...new Set([...(q.mstats || []).map((s) => s.mon), ...(q.mons || [])])];
+  const mons = monIds.map((id) => D.monById[id]).filter((m) => m?.hitzones?.length);
+  return D.weapons.filter((w) => w.type === type).flatMap((w) => {
+    const own = who.ownedW?.[`${w.id}/${w.name}`] || 0, lv = Math.max(own, reach[w.id] || 0);
+    const l = w.levels.filter((x) => x.lv <= lv).pop();
+    return l ? [{ w, l, own, s: avgScore(w, l, mons) }] : [];
+  }).sort((a, b) => b.s - a.s).slice(0, max);
+}
+
+// effect name -> {tree, pts} from data/skills.json
+const effectOf = (D, name) => {
+  for (const t of D.skills) { const e = t.effects.find((x) => x.name === name); if (e) return { tree: t.name, pts: e.pts }; }
+  return null;
+};
+const CHARGE = new Set(["太刀", "双剣", "スラッシュアックス", "チャージアックス", "大剣", "ハンマー", "弓"]);
+const STATUS_EL = new Set(["毒", "麻痺", "睡眠", "爆破"]);
+// Skills the chosen weapon wants: [{tree, pts, why}]. weak = best element hitzone per element over the targets.
+export function weaponSkills(D, w, l, weak = [0, 0, 0, 0, 0]) {
+  const out = [], add = (effect, why) => { const e = effectOf(D, effect); if (e) out.push({ ...e, why }); };
+  const top = (s) => { let i = 6; while (i > 0 && !s[i]) i--; return [i, s[i]]; };
+  if (l.sharp?.length) {
+    const [c0, n0] = top(l.sharp[0]), [c1, n1] = top(l.sharp[1] || l.sharp[0]);
+    if (c1 > c0 || n1 - n0 >= 10) add("斬れ味レベル+1", `${w.name}は匠で斬れ味が伸びる`);
+    if ((c1 > c0 ? n1 : n0) < 30) add("業物", "いちばん上の斬れ味が短い");
+  }
+  const [el, val] = l.elem || [];
+  const ei = ELEMENTS.indexOf(el);
+  if (ei >= 0 && weak[ei] >= 20) add(`${el}属性攻撃強化+1`, `${el}属性${val}の武器で、相手が${el}に弱い`);
+  if (STATUS_EL.has(el)) add("状態異常攻撃+1", `${el}の武器`);
+  if (CHARGE.has(w.type)) add("集中", w.type === "弓" ? "溜めが速くなる" : "溜め・ゲージがたまりやすい");
+  if (w.type === "ガンランス") add("砲術師", "砲撃・竜撃砲の威力");
+  if (w.type === "狩猟笛") add("笛吹き名人", "旋律の効果が長くなる");
+  if (l.recoil && !/小/.test(l.recoil)) add("反動軽減+1", `反動が${l.recoil}`);
+  if (l.reload && /遅/.test(l.reload)) add("装填速度+1", `リロードが${l.reload}`);
+  return out;
+}
+// Skills for the chosen hunter arts
+export function artSkills(D, names) {
+  if (!names.length) return [];
+  const e = effectOf(D, "明鏡止水");
+  return e ? [{ ...e, why: `狩技（${names.length}つ）のゲージを早くためる` }] : [];
 }

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import { adviseQuest, rankItemSets, itemNeeds, armorTargets } from "../js/advice.js";
 
 const J = (f) => JSON.parse(fs.readFileSync(new URL(`../data/${f}`, import.meta.url), "utf8"));
-const D = { weapons: J("weapons.json"), monsters: J("monsters.json"), quests: J("quests.json") };
+const D = { weapons: J("weapons.json"), monsters: J("monsters.json"), quests: J("quests.json"), skills: J("skills.json") };
 D.monById = Object.fromEntries(D.monsters.map((m) => [m.id, m]));
 const q = D.quests.find((x) => x.name === "ＪＵＭＰ・沸き立つマグマ");
 assert.ok(q, "test quest exists");
@@ -72,4 +72,23 @@ console.log("advice tests passed");
   assert.deepEqual(s.slice(0, 2).map((x) => x.tree), ["火耐性", "属性耐性"]);
   assert.ok(questSkills([{ name: "テスト", hitzones: [] }], notes).map((x) => x.tree).join() === "毒,睡眠");
   assert.deepEqual(questSkills([], notes), []);
+}
+
+// おすすめ chain: arts picked automatically, weapon -> skills, arts -> skills
+{
+  const { autoArts, weaponSkills, artSkills } = await import("../js/advice.js");
+  const arts = [{ w: "太刀", name: "桜花気刃斬Ⅰ", cond: "最初から所持" }, { w: "太刀", name: "桜花気刃斬Ⅱ", cond: "村4", q: ["x"] },
+    { w: "太刀", name: "鏡花の構えⅠ", cond: "村2" }, { w: "共通", name: "絶対回避", cond: "最初から所持" }, { w: "片手剣", name: "ブレイドダンスⅠ", cond: "最初から所持" }];
+  const learned = (a) => /最初から/.test(a.cond) || (a.q || []).includes("x");
+  assert.deepEqual(autoArts(arts, "太刀", 2, learned), ["桜花気刃斬Ⅱ", "絶対回避"], "highest learned tier, weapon arts before common ones");
+  assert.deepEqual(autoArts(arts, "太刀", 3, learned), ["桜花気刃斬Ⅱ", "絶対回避", "鏡花の構えⅠ"], "unlearned arts only fill empty slots");
+  const lance = D.weapons.find((w) => w.type === "ガンランス");
+  const t = weaponSkills(D, lance, lance.levels[lance.levels.length - 1]).map((x) => x.tree);
+  assert.ok(t.includes("砲術"), "gunlance wants shelling");
+  const ice = D.weapons.flatMap((w) => w.levels.map((l) => [w, l])).find(([, l]) => l.elem?.[0] === "氷");
+  assert.ok(weaponSkills(D, ice[0], ice[1], [0, 0, 0, 25, 0]).some((x) => x.tree === "氷属性攻撃"), "element skill when the target is weak to it");
+  assert.ok(!weaponSkills(D, ice[0], ice[1], [0, 0, 0, 5, 0]).some((x) => x.tree === "氷属性攻撃"), "no element skill when it barely hurts");
+  assert.equal(artSkills(D, ["絶対回避"])[0].tree, "無心");
+  assert.deepEqual(artSkills(D, []), []);
+  console.log("advice chain ok");
 }

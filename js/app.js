@@ -1,22 +1,22 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.6";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.6";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.6";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.6";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.6";
-import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.6";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.6";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.6";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.6";
-import { renderCalc } from "./calc.js?v=1.0.6";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.6";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.6";
-import * as dbg from "./debug.js?v=1.0.6";
-import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.6";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.7";
+import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.7";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.7";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.7";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.7";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.7";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.7";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.7";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.7";
+import { renderCalc } from "./calc.js?v=1.0.7";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.7";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.7";
+import * as dbg from "./debug.js?v=1.0.7";
+import { adviseQuest, recommendPouch, questSkills, autoArts, weaponChoices, weaponSkills, artSkills } from "./advice.js?v=1.0.7";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.6";
+const VERSION = "1.0.7";
 const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
@@ -580,14 +580,27 @@ function charmMatch(c, q) {
     return Object.entries(c.skills).some(([t, v]) => match(name, t, D.readings) && (min === null || (min < 0 ? v <= min : v >= min)));
   });
 }
-const CHARM_SORTS = [["add", "登録した順"], ["skill", "スキル名（五十音）"], ["pts", "ポイントの高い順"], ["slots", "スロットの多い順"], ["chk", "要確認を先に"]];
+const CHARM_SORTS = [["add", "登録した順"], ["game1", "ゲーム順（スキル1個目を優先）"], ["game2", "ゲーム順（スキル2個目を優先）"], ["skill", "スキル名（五十音）"], ["pts", "ポイントの高い順"], ["slots", "スロットの多い順"]];
+// ゲーム順: the in-game skill list order (data/skills.json is in that order). Compares the skill at position
+// `k` first (charms without it go last), higher points first, then the other skill, then more slots.
+let skillRank = null;
+function gameCmp(x, y, k, o) {
+  skillRank ||= new Map(D.skills.map((t, i) => [t.name, i]));
+  const at = (c, i) => Object.entries(c.skills)[i], rank = (e) => (e ? skillRank.get(e[0]) ?? 9999 : 99999);
+  for (const i of [k, o]) {
+    const ex = at(x, i), ey = at(y, i);
+    const d = rank(ex) - rank(ey) || (ey?.[1] || 0) - (ex?.[1] || 0);
+    if (d) return d;
+  }
+  return y.slots - x.slots;
+}
 function charmOrder() {
   const idx = state.charms.map((_, i) => i), first = (c) => Object.entries(c.skills)[0] || ["", 0];
   const key = (t) => norm(reading(t, D.readings) || t);
   const by = { skill: (a, b) => key(first(state.charms[a])[0]).localeCompare(key(first(state.charms[b])[0]), "ja") || first(state.charms[b])[1] - first(state.charms[a])[1],
     pts: (a, b) => first(state.charms[b])[1] - first(state.charms[a])[1] || state.charms[b].slots - state.charms[a].slots,
     slots: (a, b) => state.charms[b].slots - state.charms[a].slots || first(state.charms[b])[1] - first(state.charms[a])[1],
-    chk: (a, b) => (state.charms[b].chk ? 1 : 0) - (state.charms[a].chk ? 1 : 0) || a - b }[state.prefs.charmSort];
+    game1: (a, b) => gameCmp(state.charms[a], state.charms[b], 0, 1), game2: (a, b) => gameCmp(state.charms[a], state.charms[b], 1, 0) }[state.prefs.charmSort];
   return by ? idx.sort(by) : idx;
 }
 // 要確認 charms one by one: the reading, where it was in the video, and 合ってる / 直す / 消す / あとまわし.
@@ -1219,7 +1232,7 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.6", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
@@ -1257,7 +1270,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.6", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1291,7 +1304,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.6", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -2814,42 +2827,75 @@ const wLink = (w, lv) => `<a href="#find/weapon/${w.id}/${encodeURIComponent(w.n
 // おすすめのアイテムポーチ: 3 pages x 8 items and 8 ammo / coatings, filled to the pouch limits
 function pouchHtml(q, a) {
   const wt = a.weaponType;
-  const gun = a.owned[0]?.l || null;
+  const gun = a.pick?.l || null;
   const P = recommendPouch(D, q, wt, gun, D.notes?.mons || {});
   const cell = ([n, c, why]) => `<div class="pcell" title="${esc(why)}">${n ? `<b>${esc(n)}</b><span>×${c}</span><small>${esc(why)}</small>` : `<small>${esc(why)}</small>`}</div>`;
   const page = (k) => `<div class="ppage"><div class="muted">${k + 1}ページ目</div><div class="pgrid">${P.items.slice(k * 8, k * 8 + 8).map(cell).join("")}</div></div>`;
   return `<h2>おすすめのアイテムポーチ（${esc(wt)}）</h2>
-    <p class="muted">アイテム24枠と弾・ビン8枠を、持てる最大の数で全部埋めた例です。マップや相手に合わせて入れ替えています（効かないアイテムは別のものに）。${GUN_TYPES.has(wt) && wt !== "弓" ? (gun ? `弾は${esc(a.owned[0].w.name)}で撃てるものから選んでいます。` : "持っているボウガンが登録されていないので、よく使う弾を並べています。") : ""}</p>
+    <p class="muted">アイテム24枠と弾・ビン8枠を、持てる最大の数で全部埋めた例です。マップや相手に合わせて入れ替えています（効かないアイテムは別のものに）。${GUN_TYPES.has(wt) && wt !== "弓" ? (gun ? `弾は${esc(a.pick.w.name)}で撃てるものから選んでいます。` : "ボウガンを選んでいないので、よく使う弾を並べています。") : ""}</p>
     ${[0, 1, 2].map(page).join("")}
     <div class="ppage"><div class="muted">${wt === "弓" ? "ビン" : "弾"}</div><div class="pgrid">${P.ammo.map(cell).join("")}</div></div>`;
 }
 const GUN_TYPES = new Set(["ライトボウガン", "ヘビィボウガン", "弓"]);
 // おすすめ order: weapon + style → Hunter Arts → skills → items. Art slots per style (MHXX).
 const STYLES = [["ギルド", 2], ["ストライカー", 3], ["エリアル", 1], ["ブシドー", 1], ["ブレイヴ", 1], ["レンキン", 1]];
+// learned hunter arts of one player: owned from the start, or the quest that teaches it is cleared
+const artLearned = (who) => { const cleared = new Set(who.cleared || []); return (x) => /最初から/.test(x.cond || "") || (x.q || []).some((id) => cleared.has(id)); };
+// chosen arts for this weapon type: the player's picks (prefs.advice.arts[type]) topped up automatically to the style's count
+function chosenArts(type, who) {
+  const p = state.prefs.advice, n = (STYLES.find(([x]) => x === p.style) || STYLES[0])[1];
+  const ok = new Set((D.arts || []).filter((x) => x.w === type || x.w === "共通").map((x) => x.name));
+  const mine = ((p.arts ||= {})[type] || []).filter((x) => ok.has(x)).slice(0, n);
+  const auto = autoArts(D.arts || [], type, n + mine.length, artLearned(who)).filter((x) => !mine.some((m) => m.replace(/[ⅠⅡⅢ]$/, "") === x.replace(/[ⅠⅡⅢ]$/, "")));
+  return [...mine, ...auto].slice(0, n);
+}
 function styleArtsHtml(a, who) {
   const p = state.prefs.advice, st = STYLES.find(([n]) => n === p.style) || STYLES[0];
-  const cleared = new Set(who.cleared || []);
-  const learned = (x) => /最初から/.test(x.cond || "") || (x.q || []).some((id) => cleared.has(id));
-  const arts = (D.arts || []).filter((x) => x.w === a.weaponType || x.w === "共通").sort((x, y) => learned(y) - learned(x) || (x.w === "共通") - (y.w === "共通"));
+  const learned = artLearned(who), chosen = a.arts;
+  const all = (D.arts || []).filter((x) => x.w === a.weaponType || x.w === "共通");
+  // one chip per art (its highest learned tier, else tier I)
+  const groups = [...all.reduce((m, x) => m.set(x.name.replace(/[ⅠⅡⅢ]$/, ""), [...(m.get(x.name.replace(/[ⅠⅡⅢ]$/, "")) || []), x]), new Map()).values()]
+    .map((tiers) => chosen.find((c) => tiers.some((x) => x.name === c)) || (tiers.filter(learned).pop() || tiers[0]).name);
   return `<h2>スタイル</h2>
     <div class="card"><label>スタイル <select id="advstyle">${STYLES.map(([n, k]) => `<option value="${n}" ${n === st[0] ? "selected" : ""}>${n}（狩技${k}つ）</option>`).join("")}</select></label>
       <p class="muted">${esc(st[0])}スタイルでは狩技を${st[1]}つ付けられます。どのスタイルが合うかは好みと武器の使い方によるので、ここでは決めていません。</p></div>
-    <h2>狩技（${esc(a.weaponType)}と共通）</h2>
-    ${arts.length ? `<details class="card"><summary>覚えている狩技 ${arts.filter(learned).length}/${arts.length}（開くと一覧）</summary><ul class="list">${arts.map(artRow).join("")}</ul></details>
-      <p class="muted"><a href="#find/arts/${encodeURIComponent(a.weaponType)}">${esc(a.weaponType)}の狩技と取得条件 ›</a></p>` : `<p class="muted">狩技のデータがありません。</p>`}`;
+    <h2>狩技（${chosen.length}/${st[1]}）</h2>
+    ${all.length ? `<div class="chips">${groups.map((n) => { const x = all.find((y) => y.name === n); return `<button class="chip ${chosen.includes(n) ? "on" : ""}" data-art="${esc(n)}">${chosen.includes(n) ? "✓ " : ""}${esc(n)}${learned(x) ? "" : " <small>（まだ覚えていないかも）</small>"}</button>`; }).join("")}</div>
+      <p class="muted">覚えている狩技から自動で選んでいます（${esc(a.weaponType)}の狩技が先、次に共通）。押すと入れ替えられます。狩技を変えると、下のスキルが変わります。<a href="#find/arts/${encodeURIComponent(a.weaponType)}">${esc(a.weaponType)}の狩技と取得条件 ›</a></p>` : `<p class="muted">狩技のデータがありません。</p>`}`;
+}
+function weaponPickHtml(a) {
+  return `<h2>武器（持っている・今作れる、強い順）</h2>
+    ${a.choices.length ? `<ul class="list">${a.choices.map((c) => `<li class="item"><label class="check grow" style="margin:0"><input type="radio" name="advw" value="${c.w.id}" ${c === a.pick ? "checked" : ""}>
+      <span>${wLink(c.w, c.l.lv)} <span class="pill">${c.own >= c.l.lv ? "持っている" : c.own ? `持っている（LV${c.own}）から強化` : "作れる"}</span>${c.l.slots ? ` <span class="muted">${"◯".repeat(c.l.slots)}</span>` : ""}</span></label>${a.bar(c.s)}</li>`).join("")}</ul>
+      <p class="muted">選んだ武器で、下のスキル・アイテムポーチ・装備が変わります。</p>`
+      : `<p class="muted">この武器種で、持っている武器・今作れる武器がありません。</p>`}`;
+}
+// skills of the chain: from the quest's monsters, then the chosen weapon, then the hunter arts (no duplicates)
+function adviceSkills(a) {
+  const seen = new Set();
+  return [...questSkills(a.mons, D.notes?.mons || {}).map((x) => ({ ...x, src: /^.耐性$/.test(x.tree) ? 3 : 1 })),
+    ...(a.pick ? weaponSkills(D, a.pick.w, a.pick.l, a.weak) : []).map((x) => ({ ...x, src: 0 })), ...artSkills(D, a.arts).map((x) => ({ ...x, src: 2 }))]
+    .filter((x) => D.treeByName[x.tree] && !seen.has(x.tree) && seen.add(x.tree));
 }
 function skillAdviceHtml(a) {
-  const list = questSkills(a.mons, D.notes?.mons || {}).filter((x) => D.treeByName[x.tree]);
+  const list = adviceSkills(a);
   const eff = (x) => D.treeByName[x.tree].effects.find((e) => e.pts === x.pts) || D.treeByName[x.tree].effects.find((e) => e.pts > 0);
   return `<h2>スキル</h2>
     ${list.length ? `<ul class="list">${list.map((x) => `<li class="item"><span class="grow"><b>${esc(nm(eff(x).name))}</b> <span class="muted">${esc(nm(x.tree))}+${eff(x).pts}</span><span class="ruby">${esc(x.why)}</span></span></li>`).join("")}</ul>
       <div class="row"><button id="advsim" class="primary">このスキルをシミュで探す ›</button></div>
-      <p class="muted">相手の攻撃の属性・状態異常と、全員に効く弱点属性から出しています。咆哮・風圧・振動はデータが無いので入れていません。攻撃スキルは武器やスタイルで変わるので、シミュで足してください。</p>`
+      <p class="muted">相手の攻撃の属性・状態異常と弱点、選んだ武器（斬れ味・属性・反動など）、狩技から出しています。咆哮・風圧・振動はデータが無いので入れていません。</p>`
       : `<p class="muted">このクエストの相手から決められるスキルはありません。</p>`}`;
 }
+function adviceGearHtml(a) {
+  return `<h2>装備</h2>
+    <div class="card"><button class="primary" id="advgear" ${adviceSkills(a).length ? "" : "disabled"}>装備を探す</button>
+      <p class="muted">上のスキルを条件に、シミュで防具・装飾品を探して上位3セットを出します（${a.pick ? `武器スロット${a.pick.l.slots || 0}` : "武器スロット0"}・今の進行で作れる防具）。</p>
+      <div id="advgearout"></div></div>`;
+}
 function adviceHtml(a, q, fi, who = state) {
-  const top = Math.max(1, ...a.owned.map((o) => o.s), ...a.targets.map((t) => t.s));
+  const top = Math.max(1, ...a.owned.map((o) => o.s), ...a.targets.map((t) => t.s), ...(a.choices || []).map((c) => c.s));
   const bar = (v) => `<span class="muted">（めやす ${Math.round((v / top) * 100)}）</span>`;
+  a.bar = bar;
   const setHref = (i) => (fi === undefined ? `#sim/sets/${i}` : `#share/${fi}/set/${i}`);
   const qa = (x) => `<li><a href="#find/quest/${x.id}"><span class="grow">${esc(x.name)} <span class="muted">${esc(t(x.tab))}</span></span>›</a></li>`;
   if (fixedGearQ(q)) return `<div class="card"><a href="#find/quest/${q.id}"><b>${esc(q.name)}</b></a> <span class="muted">${esc(t(q.vendor))} / ${esc(q.map)}</span>
@@ -2857,13 +2903,8 @@ function adviceHtml(a, q, fi, who = state) {
   return `<div class="card"><a href="#find/quest/${q.id}"><b>${esc(q.name)}</b></a> <span class="muted">${esc(t(q.vendor))} ${esc(t(q.tab))} / ${esc(q.map)}</span>
       <div class="muted">${esc(q.goal)}</div>
       ${a.mons.map((m) => { const w = weakness(m); return `<div>${weakName(m.name, w)} <span class="muted">${ELEMENTS.map((e, i) => `${e}${mark(w[i])}`).join(" ")}</span></div>`; }).join("")}</div>
-    <h2>持っている武器（強い順）</h2>
-    ${a.owned.length ? `<ul class="list">${a.owned.map((o) => `<li class="item"><span class="grow">${wLink(o.w, o.l.lv)}</span>${bar(o.s)}</li>`).join("")}</ul>`
-      : `<p class="muted">この武器種の武器が登録されていません（<a href="#edit">データ編集</a>の「持っている武器」）。</p>`}
-    <h2>装備のマイセット</h2>
-    ${a.sets.length ? `<ul class="list">${a.sets.map((x) => `<li><a href="${setHref(x.i)}"><span class="grow">${esc(x.set.name)} <span class="ruby">${esc(x.set.weapon)}</span></span>${bar(x.s)}›</a></li>`).join("")}</ul>`
-      : `<p class="muted">この武器種の武器が入ったマイセットがありません。<a href="#sim">シミュ</a>で組んでみてください。</p>`}
     ${styleArtsHtml(a, who)}
+    ${weaponPickHtml(a)}
     ${skillAdviceHtml(a)}
     <h2>アイテムのマイセット</h2>
     <p class="muted">このクエストで要るもの: ${a.needs.map((n) => `${esc(n.any.join(" か "))}（${esc(n.why)}）`).join("、") || "とくになし"}</p>
@@ -2871,6 +2912,10 @@ function adviceHtml(a, q, fi, who = state) {
       <span class="ruby">${x.lacks.length ? `足りない: ${esc(x.lacks.map((n) => n.any[0]).join("、"))}` : "そろっています"}</span></span></li>`).join("")}</ul>`
       : `<p class="muted">アイテムのマイセットが登録されていません（<a href="#edit">データ編集</a>）。</p>`}
     ${pouchHtml(q, a)}
+    ${adviceGearHtml(a)}
+    <h2>装備のマイセット</h2>
+    ${a.sets.length ? `<ul class="list">${a.sets.map((x) => `<li><a href="${setHref(x.i)}"><span class="grow">${esc(x.set.name)} <span class="ruby">${esc(x.set.weapon)}</span></span>${bar(x.s)}›</a></li>`).join("")}</ul>`
+      : `<p class="muted">この武器種の武器が入ったマイセットがありません。<a href="#sim">シミュ</a>で組んでみてください。</p>`}
     <h2>開発目標（今の進行で作れる・強化できる武器）</h2>
     ${a.targets.length ? `<ul class="list">${a.targets.map((t) => `<li class="item"><span class="grow">${wLink(t.w, t.l.lv)}</span>${bar(t.s)}</li>`).join("")}</ul>
       <p class="muted">武器名を押すと、強化の道すじと必要な素材が見られます。</p>`
@@ -2882,6 +2927,47 @@ function adviceHtml(a, q, fi, who = state) {
     ${a.dlOpen.length ? `<h2>同じモンスターの配信クエスト（入れてある・まだクリアしていない）</h2><ul class="list">${a.dlOpen.map(qa).join("")}</ul>` : ""}
     ${a.dlMissing.length ? `<h2>同じモンスターの配信クエスト（まだ入れていない）</h2><ul class="list">${a.dlMissing.map(qa).join("")}</ul>` : ""}
     <p class="muted">「めやす」は武器ランキングと同じ計算で、いちばん強いものを100とした比べ方です（スキルや会心は入れていません）。</p>`;
+}
+// 装備を探す: run the simulator with the chain's skills and show the top 3 (most defense) without leaving the page.
+// When nothing fits, the least important skill is dropped and the search runs again (weapon skills are kept
+// longest, then the monsters' ailments, the arts, and element resistances go first).
+function adviceGear(a, toSim) {
+  const box = view.querySelector("#advgearout"), btn = view.querySelector("#advgear");
+  const order = adviceSkills(a).map((x, i) => ({ ...x, i })).sort((x, y) => x.src - y.src || x.i - y.i);
+  const label = (x) => `${nm(x.tree)}+${x.pts}`;
+  btn.disabled = true;
+  const run = (k) => {
+    const use = order.slice(0, k), targets = Object.fromEntries(use.map((x) => [x.tree, x.pts]));
+    const saved = { targets: state.prefs.targets, weaponSlots: state.prefs.weaponSlots, type: state.prefs.type };
+    toSim(targets);
+    const params = simParams();
+    Object.assign(state.prefs, saved); // the simulator's own inputs stay as they were until 「シミュで開く」
+    worker?.terminate();
+    worker = new Worker("js/sim-worker.js?v=1.0.7", { type: "module" });
+    box.innerHTML = `<p class="muted">探しています…（スキル${k}つ: ${esc(use.map(label).join("・"))}）</p>`;
+    const found = [];
+    worker.onmessage = (e) => {
+      const m = e.data;
+      if (m.type === "result") { found.push(m); return; }
+      worker.terminate(); worker = null;
+      if (m.type === "error") { btn.disabled = false; box.innerHTML = `<p class="muted">エラー: ${esc(m.message)}</p>`; return; }
+      if (!found.length && k > 1) return run(k - 1);
+      btn.disabled = false;
+      const dropped = order.slice(k);
+      const top = found.map((f) => ({ f, st: resultStats(f) })).sort((x, y) => y.st.def - x.st.def).slice(0, 3);
+      box.innerHTML = (dropped.length ? `<p class="hi">全部のスキルでは組めなかったので、${esc(dropped.map(label).join("・"))} を外して探しました。</p>` : "") +
+        (top.length ? `${top.map(({ f, st }, i) => { const r = f.result;
+          const charm = Object.entries(r.charm.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" ") || esc(r.charm.name);
+          return `<div class="card" style="margin:8px 0"><b>${i + 1}.</b> <span class="muted">防御${st.def}</span>
+            <div class="pcs">${r.pieces.map((pc, j) => `<span><i>${PARTS[j]}</i>${esc(pc.name)}${state.owned.includes(pc.name) ? " ✓" : ""}</span>`).join("")}<span><i>護石</i>${charm}</span></div></div>`; }).join("")}
+          <p class="muted">${found.length}件見つかり、防御の高い順に3つ出しています${m.timeout ? "（時間切れで打ち切り）" : ""}。装飾品や「固定」「除外」はシミュで見られます。</p>`
+          : `<p class="muted">見つかりませんでした${m.timeout ? "（時間切れ）" : ""}。シミュで条件を変えてみてください。</p>`) +
+        `<div class="row"><button id="advopen">このスキルでシミュを開く ›</button></div>`;
+      box.querySelector("#advopen").onclick = () => { toSim(targets); save(); go("sim"); setTimeout(() => view.querySelector("#run")?.click(), 50); };
+    };
+    worker.postMessage({ ...params, limit: 300, timeoutMs: 12000 });
+  };
+  run(order.length);
 }
 routes.advice = (fi) => {
   const fr = fi === undefined ? null : state.friends[+fi];
@@ -2902,13 +2988,28 @@ routes.advice = (fi) => {
   const $ = (x) => view.querySelector(x);
   if (q) {
     const hv = fr ? obtainable(D, D.sources, fr.cleared || []) : have;
-    const a = adviseQuest(D, q, p.type, who, reachableLevels(D.weapons, hv), hv, fr ? 3 : state.prefs.gender);
+    const reach = reachableLevels(D.weapons, hv);
+    const a = adviseQuest(D, q, p.type, who, reach, hv, fr ? 3 : state.prefs.gender);
+    // chain: style -> arts -> weapon -> skills -> pouch -> armor; each pick is kept per weapon type in prefs.advice
+    a.arts = chosenArts(p.type, who);
+    a.choices = weaponChoices(D, q, p.type, who, reach);
+    a.pick = a.choices.find((c) => c.w.id === p.weapon?.[p.type]) || a.choices[0] || null;
     $("#res").innerHTML = adviceHtml(a, q, fi === undefined ? undefined : +fi, who);
     $("#advstyle")?.addEventListener("change", (e) => { p.style = e.target.value; save(); render(); });
-    $("#advsim")?.addEventListener("click", () => {
-      for (const x of questSkills(a.mons, D.notes?.mons || {})) if (D.treeByName[x.tree]) state.prefs.targets[x.tree] = x.pts;
-      save(); go("sim");
-    });
+    $("#res").querySelectorAll("[data-art]").forEach((b) => (b.onclick = () => {
+      const name = b.dataset.art, n = (STYLES.find(([x]) => x === p.style) || STYLES[0])[1];
+      let cur = a.arts.filter((x) => x !== name);
+      if (cur.length === a.arts.length) cur = [...a.arts.slice(0, n - 1), name]; // add (replacing the last one when full)
+      (p.arts ||= {})[p.type] = cur; save(); render();
+    }));
+    $("#res").querySelectorAll('input[name="advw"]').forEach((r) => (r.onchange = () => { (p.weapon ||= {})[p.type] = r.value; save(); render(); }));
+    const toSim = (targets = Object.fromEntries(adviceSkills(a).map((x) => [x.tree, x.pts]))) => {
+      state.prefs.targets = targets;
+      state.prefs.weaponSlots = a.pick?.l.slots || 0;
+      state.prefs.type = GUN_TYPES.has(p.type) ? 2 : 1;
+    };
+    $("#advsim")?.addEventListener("click", () => { toSim(); save(); go("sim"); });
+    $("#advgear")?.addEventListener("click", () => adviceGear(a, toSim));
   }
   $("#who").onchange = (e) => go(e.target.value === "" ? "advice" : `advice/${e.target.value}`);
   $("#ty").onchange = (e) => { p.type = e.target.value; save(); render(); };
@@ -3813,7 +3914,7 @@ loadData().then(async () => {
   Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
     hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
   refreshHave(); // the 雑貨屋 (shop) list counts too
-  try { const mod = await import("./rank.js?v=1.0.6"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  try { const mod = await import("./rank.js?v=1.0.7"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
   loadTick();
   render();
   // iPhone home-screen app: after a reload the first drawing sometimes stays unpainted until a tap; nudge a repaint
