@@ -292,3 +292,16 @@ a.chip { text-decoration: none; color: var(--ink); }
 /* 背景を消す: transparent page for overlaying (cards keep their own background) */
 html.nobg, html.nobg body { background: transparent; }
 html.nobg .table-wrap th, html.nobg .table-wrap td:first-child { background: var(--card); }
+
+/* sharpness gauge (weapon page, upgrade tree) */
+.sharpbox { display: inline-flex; flex-direction: column; gap: 1px; vertical-align: middle; }
+.sharp { display: inline-flex; height: 8px; background: #2228; border-radius: 2px; overflow: hidden; }
+.sharp.k2 { height: 3px; }
+.sharp i { display: block; height: 100%; }
+.sharp .s0 { background: #d22; } .sharp .s1 { background: #f80; } .sharp .s2 { background: #ee3; } .sharp .s3 { background: #4c4; }
+.sharp .s4 { background: #39f; } .sharp .s5 { background: #fff; } .sharp .s6 { background: #b5f; }
+
+/* 前・次 line at the top of a page opened from a list */
+.pnav { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; margin: 0 0 6px; }
+.pnav a { color: var(--muted); text-decoration: none; max-width: 42%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pnav .next { text-align: right; }

@@ -1,6 +1,7 @@
 // What the group can make, from the quests they checked as cleared (no DOM).
 
-const Z2H = (s) => s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+// full-width digits and letters (集会所 tabs are written "Ｇ★３")
+const Z2H = (s) => s.replace(/[０-９Ａ-Ｚ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 
 // Material rank of a quest, or null when it gives no rank-based drops (arena, training, DLC unknown).
 export function rankOf(q) {

@@ -1,23 +1,23 @@
 // ドパ☆ガキ狩友ノート — main UI. Plain ES modules, no build step.
-import { norm, reading, match as matchJa } from "./kana.js?v=1.0.1";
-import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.1";
-import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.1";
-import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.1";
-import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.1";
-import { reachableLevels } from "./rank.js?v=1.0.1";
-import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.1";
-import { TOPICS, renderSpec } from "./spec.js?v=1.0.1";
-import { TOPICS_EN } from "./spec-en.js?v=1.0.1";
-import { renderCalc } from "./calc.js?v=1.0.1";
-import { renderDmgCalc } from "./dmgcalc.js?v=1.0.1";
-import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.1";
-import * as dbg from "./debug.js?v=1.0.1";
-import { adviseQuest, recommendPouch } from "./advice.js?v=1.0.1";
+import { norm, reading, match as matchJa } from "./kana.js?v=1.0.2";
+import { LANG, setLang, isEn, t, tf, nm, translateDom, watchDom } from "./i18n.js?v=1.0.2";
+import { buildSources, obtainable, canMake, canMakeDeco, rankOf, dropUnreachableHikyo, dropQuests } from "./unlock.js?v=1.0.2";
+import { activated, totals, TORSO_UP } from "./sim.js?v=1.0.2";
+import { parseCharms, charmsToCsv, newCharms } from "./charms.js?v=1.0.2";
+import { reachableLevels, monsterRanking, breakdown } from "./rank.js?v=1.0.2";
+import { KINDS, encodeShare, decodeShare } from "./share.js?v=1.0.2";
+import { TOPICS, renderSpec } from "./spec.js?v=1.0.2";
+import { TOPICS_EN } from "./spec-en.js?v=1.0.2";
+import { renderCalc } from "./calc.js?v=1.0.2";
+import { renderDmgCalc } from "./dmgcalc.js?v=1.0.2";
+import { recommendQuests, bundleQuests, charmPotential, weaponTree, ammoIndex, upgradePath, deliveryPlan } from "./plan.js?v=1.0.2";
+import * as dbg from "./debug.js?v=1.0.2";
+import { adviseQuest, recommendPouch, questSkills } from "./advice.js?v=1.0.2";
 
 const APP_NAME_JA = "ドパ☆ガキ狩友ノート";
 let APP_NAME = APP_NAME_JA; // English name once the GU mode is loaded
-const VERSION = "1.0.1";
-const BUILD_DATE = "2026年11月28日";
+const VERSION = "1.0.2";
+const BUILD_DATE = "2026年11月29日";
 // the build date written the English way ("November 26, 2026")
 const buildDateEn = () => { const [y, m, d] = BUILD_DATE.match(/\d+/g).map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" }); };
 const STORE_KEY = "karitomo.v1";
@@ -112,10 +112,21 @@ const nameWithRuby = (name, readings) => {
 // ---------------------------------------------------------------- data
 
 let D = null; // loaded data
+// Loading progress (files done / files to load) under 「データを読み込んでいます…」 at start and after a reload.
+// shortcut: counts files, not bytes (gzip sizes from the server differ from what is read); fine for ~35 files
+const OPTIONAL_DATA = ["maplayouts", "monnotes", "skilldetails", "carryroutes", "breaks", "arena", "crowns", "hazards", "randomq", "presets", "questcond", "clients", "meals", "nyanter", "shop", "huntarts"];
+const loadBar = { done: 0, total: 11 + 1 + 2 + OPTIONAL_DATA.length + 1 + (state.prefs.lang === "gu" ? 2 : 0) };
+function loadTick() {
+  loadBar.done++;
+  const el = view.querySelector(".loading");
+  if (!el) return;
+  const pct = Math.min(100, Math.round((100 * loadBar.done) / loadBar.total));
+  el.innerHTML = `${esc(isEn() ? "Loading data…" : "データを読み込んでいます…")} ${pct}%<br><progress max="100" value="${pct}" style="width:min(320px,80%)"></progress>`;
+}
+const getJson = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null).finally(loadTick);
 // GU mode: English UI text and game names (quest and map names come from their own data)
 async function loadEnglish() {
-  const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const [ui, en] = await Promise.all([get("i18n/en.json"), get("data/en.json")]);
+  const [ui, en] = await Promise.all([getJson("i18n/en.json"), getJson("data/en.json")]);
   const names = { ...(en?.names || {}), ...(en?.texts || {}) }; // texts: game texts by their Japanese text (Hunter Art descriptions)
   // quest names: the Switch version's official name
   for (const q of D.quests) { if (en?.quests?.[q.id]) q.en = en.quests[q.id]; if (q.en && q.en !== q.name && !/[ぁ-んァ-ヶ一-龯【]/.test(q.en)) names[q.name] = q.en; }
@@ -146,10 +157,10 @@ async function loadEnglish() {
 let have = null; // obtainable items for current progress
 async function loadData() {
   const names = ["skills", "decos", "armor", "monsters", "maps", "quests", "items", "readings", "weapons", "mix", "carry"];
-  const got = await Promise.all(names.map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  const got = await Promise.all(names.map((n) => getJson(`data/${n}.json`)));
   D = Object.fromEntries(names.map((n, i) => [n, got[i]]));
   // quests only given out in Japan: listed in the 仕様メモ; in GU they and the gear only they give are left out
-  D.jpOnly = new Set(await fetch("data/jponly.json").then((r) => (r.ok ? r.json() : [])).catch(() => []));
+  D.jpOnly = new Set((await getJson("data/jponly.json")) || []);
   D.allQuestIds = D.quests.map((q) => q.id);
   D.jpQuests = D.quests.filter((q) => D.jpOnly.has(q.id));
   if (state.prefs.lang === "gu") { await loadEnglish(); dropQuests(D, [...D.jpOnly]); }
@@ -160,7 +171,7 @@ async function loadData() {
   D.questById = Object.fromEntries(D.quests.map((q) => [q.id, q]));
   D.treeByName = Object.fromEntries(D.skills.map((t) => [t.name, t]));
   // gathering spots and 秘境 first: 下位 秘境 items nobody can reach must not count as obtainable
-  [D.gather, D.hikyo] = await Promise.all(["gather", "hikyo"].map((n) => fetch(`data/${n}.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)));
+  [D.gather, D.hikyo] = await Promise.all(["gather", "hikyo"].map((n) => getJson(`data/${n}.json`)));
   dropUnreachableHikyo(D.maps, D.gather, D.hikyo);
   D.sources = buildSources(D);
   D.usedIn = {};
@@ -221,7 +232,12 @@ if (toTop && !OBS) { // nobody taps the stream page
   toTop.onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
   window.addEventListener("scroll", () => { toTop.hidden = window.scrollY < window.innerHeight; }, { passive: true });
 }
-backBtn.onclick = () => history.back();
+// opened straight from a link (nothing to go back to in this app): go to the page above, or the tab
+backBtn.onclick = () => {
+  if (visited.length >= 2) return history.back();
+  const parts = location.hash.slice(1).split("/");
+  go(parts.length > 1 ? parts[0] : "progress");
+};
 // Scroll: a newly opened page starts at the top (the old position could land on an empty area of a
 // shorter page); going back returns to where that page was. Re-draws of the same page keep the position.
 if ("scrollRestoration" in history) history.scrollRestoration = "manual";
@@ -235,7 +251,8 @@ function render() {
   for (const a of document.querySelectorAll(".tabs a")) {
     if (a.dataset.tab === tab) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   }
-  backBtn.hidden = rest.length === 0;
+  // pages that are not one of the bottom tabs (おすすめ, 友達, データ編集, 仕様メモ…) need a way back too
+  backBtn.hidden = rest.length === 0 && !!document.querySelector(`.tabs a[data-tab="${tab}"]`);
   drawBar(); drawTour();
   if (viewAs !== null && ["edit", "settings", "share", "debug"].includes(tab)) {
     setTitle("友達のデータを表示中");
@@ -244,13 +261,62 @@ function render() {
     view.querySelector("#vb-back").onclick = () => exitView();
   } else (routes[tab] || routes.progress)(...rest);
   view.focus({ preventScroll: true });
+  restoreSearch(hash);
+  drawPrevNext(hash);
   if (changed) {
+    if (navReplacing) { navReplacing = false; visited.pop(); }
     const back = visited.length >= 2 && visited[visited.length - 2] === hash;
     if (back) visited.pop(); else visited.push(hash);
-    window.scrollTo(0, back ? scrollMemo[hash] || 0 : 0);
+    // a bottom tab opened again returns to where it was too (its page is the same length)
+    window.scrollTo(0, back || rest.length === 0 ? scrollMemo[hash] || 0 : 0);
     lastHash = hash;
   }
   mirrorOut();
+}
+// 前・次: a page opened from a list (list rows, table, chips) shows the list's previous and next entries in a
+// small line at the top. Moving with them replaces the page in the history, so ← still goes back to the list.
+let navList = null, navReplacing = false;
+const navLabel = (a) => {
+  const el = ((a.closest("li, tr") || a).querySelector(".grow") || a.closest("li, tr") || a).cloneNode(true);
+  el.querySelectorAll('.ruby, [lang="ja"], .pill, .muted, .qclient').forEach((x) => x.remove());
+  const s = el.textContent.replace(/\s+/g, " ").replace(/[›‹]/g, "").trim();
+  return s.length > 18 ? `${s.slice(0, 17)}…` : s;
+};
+view.addEventListener("click", (e) => {
+  const a = e.target.closest('a[href^="#"]');
+  if (!a || a.closest(".pnav")) return;
+  const box = a.closest("ul, ol, table, .chips");
+  if (!box) return;
+  const seen = new Set(), list = [];
+  for (const x of box.querySelectorAll('a[href^="#"]')) {
+    const h = x.getAttribute("href");
+    if (h === "#" || seen.has(h)) continue;
+    seen.add(h); list.push([h, navLabel(x)]);
+  }
+  navList = list.length > 1 ? list : null;
+});
+function drawPrevNext(hash) {
+  const i = navList ? navList.findIndex(([h]) => h === hash) : -1;
+  if (i < 0) return;
+  const [prev, next] = [navList[i - 1], navList[i + 1]];
+  if (!prev && !next) return;
+  const link = (x, cls, txt) => (x ? `<a class="${cls}" href="${esc(x[0])}">${txt}</a>` : "<span></span>");
+  view.insertAdjacentHTML("afterbegin", `<nav class="pnav" aria-label="${t("前と次")}">${link(prev, "prev", `‹ ${esc(prev?.[1] || "")}`)}<span class="muted">${i + 1}/${navList.length}</span>${link(next, "next", `${esc(next?.[1] || "")} ›`)}</nav>`);
+  view.querySelectorAll(".pnav a").forEach((a) => (a.onclick = (e) => { e.preventDefault(); navReplacing = true; location.replace(a.getAttribute("href")); }));
+}
+// Search boxes keep what was typed per page (prefs.qMemo, last 40 pages): opening the page again shows the same hits.
+function restoreSearch(hash) {
+  const inp = view.querySelector('input[type="search"]');
+  if (!inp) return;
+  const memo = (state.prefs.qMemo ||= {});
+  if (!inp.value && memo[hash]) { inp.value = memo[hash]; inp.dispatchEvent(new Event("input")); }
+  inp.addEventListener("input", () => {
+    delete memo[hash];
+    if (inp.value) memo[hash] = inp.value;
+    const keys = Object.keys(memo);
+    if (keys.length > 40) delete memo[keys[0]];
+    save();
+  });
 }
 // Dock side: tell the stream page which page is open and how far it is scrolled (ratio, since its zoom differs).
 let mirrorTimer = 0;
@@ -370,16 +436,15 @@ routes.charms = (edit) => {
   if (edit === "help") return charmHelp();
   if (edit === "review") return charmReview();
   if (edit !== undefined) return charmForm(edit === "new" ? null : +edit);
+  // long lists (1,000+ charms) are shown CHARM_PAGE at a time (prefs.charmPage)
+  const order = charmOrder(), pages = Math.max(1, Math.ceil(order.length / CHARM_PAGE));
+  const page = Math.min(pages - 1, state.prefs.charmPage || 0);
+  const pager = pages > 1 ? `<div class="row pager"><button data-cpage="${page - 1}" ${page ? "" : "disabled"} aria-label="前の${CHARM_PAGE}個">‹</button>
+    <select data-cpsel aria-label="表示する範囲">${Array.from({ length: pages }, (_, k) => `<option value="${k}" ${k === page ? "selected" : ""}>${k * CHARM_PAGE + 1}〜${Math.min(order.length, (k + 1) * CHARM_PAGE)}個目</option>`).join("")}</select>
+    <button data-cpage="${page + 1}" ${page < pages - 1 ? "" : "disabled"} aria-label="次の${CHARM_PAGE}個">›</button><span class="muted">全${order.length}個</span></div>` : "";
   view.innerHTML = `
     <div class="row"><button class="primary" id="add">護石を追加</button><a class="btn" href="#edit">まとめて編集・名前を付けて保存 ›</a><a class="btn" href="#charms/help">護石えらび ›</a></div>
 
-    ${state.charms.length ? "" : `<p class="muted">持っている護石を登録すると、シミュで使えます。</p>`}
-    ${state.charms.some((c) => c.chk) ? `<p class="muted"><span class="pill hi">要確認</span> は動画がぼやけていて推定で入れた護石です（${state.charms.filter((c) => c.chk).length}個）。ゲームで見比べて、開いて「保存」すると印が消えます。</p>
-      <div class="row"><a class="btn primary" href="#charms/review">要確認の護石を1個ずつ確かめる ›</a></div>` : ""}
-    ${state.charms.length > 1 ? `<label class="muted">並び <select id="csort">${CHARM_SORTS.map(([v, l]) => `<option value="${v}" ${(state.prefs.charmSort || "add") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
-    <ul class="list">${charmOrder().map((i) => [state.charms[i], i]).map(([c, i]) => `<li><a href="#charms/${i}">
-      <span class="grow">${c.chk ? `<span class="pill hi" title="${esc(c.chk)}">要確認</span> ` : ""}${Object.entries(c.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" / ") || "スキルなし"}</span>
-      <span class="muted">スロット${"◯".repeat(c.slots)}${"―".repeat(3 - c.slots)}</span>›</a></li>`).join("")}</ul>
     ${(() => { const ps = comparePeople().filter((x) => x.key !== "me" && x.d.charms?.length); return ps.length ? `<details class="card"><summary>ほかの人の護石を取り込む（友達・最初から入っているデータ）</summary>
       <p class="muted">選んだ人の護石を、自分の護石に足します（同じ護石はもう一度は足しません）。シミュで試すだけなら、シミュの「使う護石」でその人を選べます（自分の護石はそのまま）。</p>
       <div class="row"><select id="cfrom">${ps.map((x) => `<option value="${esc(x.key)}">${esc(x.name)}（${x.d.charms.length}個）</option>`).join("")}</select><button class="primary" id="cfromgo">自分の護石に足す</button></div></details>` : ""; })()}
@@ -387,10 +452,23 @@ routes.charms = (edit) => {
       <p class="muted">ほかのスキルシミュのお守りエクスポート（「,0,匠,5,重撃,5」の形）か、お守りデータ（[{"skills":…}] の形）を貼り付けてください。すでに登録してある護石は足しません。</p>
       <textarea id="ctext" rows="6" style="width:100%" placeholder=",0,寒冷適応,4,運気,7"></textarea>
       <div class="row"><button class="primary" id="cimp">読み込む</button><button id="cexp" ${state.charms.length ? "" : "disabled"}>同じ形でコピー</button></div>
-    </details>`;
+    </details>
+    ${state.charms.length ? "" : `<p class="muted">持っている護石を登録すると、シミュで使えます。</p>`}
+    ${state.charms.some((c) => c.chk) ? `<p class="muted"><span class="pill hi">要確認</span> は動画がぼやけていて推定で入れた護石です（${state.charms.filter((c) => c.chk).length}個）。ゲームで見比べて、開いて「保存」すると印が消えます。</p>
+      <div class="row"><a class="btn primary" href="#charms/review">要確認の護石を1個ずつ確かめる ›</a></div>` : ""}
+    ${state.charms.length > 1 ? `<label class="muted">並び <select id="csort">${CHARM_SORTS.map(([v, l]) => `<option value="${v}" ${(state.prefs.charmSort || "add") === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+    ${pager}
+    <ul class="list">${order.slice(page * CHARM_PAGE, (page + 1) * CHARM_PAGE).map((i) => [state.charms[i], i]).map(([c, i]) => `<li><a href="#charms/${i}">
+      <span class="grow">${c.chk ? `<span class="pill hi" title="${esc(c.chk)}">要確認</span> ` : ""}${Object.entries(c.skills).map(([t, v]) => `${esc(t)}${v > 0 ? "+" : ""}${v}`).join(" / ") || "スキルなし"}</span>
+      <span class="muted">スロット${"◯".repeat(c.slots)}${"―".repeat(3 - c.slots)}</span>›</a></li>`).join("")}</ul>
+    ${pager}
+    `;
   const $ = (s) => view.querySelector(s);
   $("#add").onclick = () => go("charms/new");
-  $("#csort")?.addEventListener("change", (e) => { state.prefs.charmSort = e.target.value; save(); routes.charms(); });
+  $("#csort")?.addEventListener("change", (e) => { state.prefs.charmSort = e.target.value; state.prefs.charmPage = 0; save(); routes.charms(); });
+  const toPage = (k, top) => { state.prefs.charmPage = Math.max(0, Math.min(pages - 1, k)); save(); routes.charms(); if (top) view.querySelector(".pager")?.scrollIntoView({ block: "start" }); };
+  view.querySelectorAll("[data-cpage]").forEach((b) => (b.onclick = () => toPage(+b.dataset.cpage, true)));
+  view.querySelectorAll("[data-cpsel]").forEach((el) => (el.onchange = () => toPage(+el.value, true)));
   $("#cfromgo")?.addEventListener("click", () => {
     const x = comparePeople().find((y) => y.key === $("#cfrom").value);
     if (!x) return;
@@ -419,6 +497,7 @@ routes.charms = (edit) => {
 };
 
 // charm list order (prefs.charmSort): registration order, skill 1 name (五十音), points of skill 1, slots, 要確認 first
+const CHARM_PAGE = 100;
 const CHARM_SORTS = [["add", "登録した順"], ["skill", "スキル名（五十音）"], ["pts", "ポイントの高い順"], ["slots", "スロットの多い順"], ["chk", "要確認を先に"]];
 function charmOrder() {
   const idx = state.charms.map((_, i) => i), first = (c) => Object.entries(c.skills)[0] || ["", 0];
@@ -734,6 +813,12 @@ routes.sim = (sub, id) => {
     box.scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
   $("#run").onclick = () => runSim($);
+  // the last search stays on screen when the page is drawn again or opened again (until the next search)
+  if (lastFound.length && !worker) {
+    resShown = Math.max(RES_PAGE, resShown); renderResults($, lastFound);
+    const same = lastSimKey === JSON.stringify(p.targets);
+    $("#status").textContent = same ? `前回の検索結果（${lastFound.length}件）` : `前回の検索結果（${lastFound.length}件）。スキルが変わったので「検索」で探し直してください`;
+  }
   view.querySelectorAll("[data-unpin]").forEach((b) => (b.onclick = () => { delete p.pinned[b.dataset.unpin]; save(); routes.sim(); }));
   view.querySelector("[data-unpinc]")?.addEventListener("click", () => { delete p.pinnedCharm; save(); routes.sim(); });
   bindPinForm($);
@@ -1017,7 +1102,7 @@ function simParams() {
     avoid: (p.avoid || []).map(avoidEffect).filter(Boolean), minFree: p.minFree || 0 };
 }
 
-let lastFound = [], lastPieces = null;
+let lastFound = [], lastPieces = null, lastSimKey = "";
 // Pieces the search treated as the same (equal target-skill points, slots and torso-up) — the search keeps only one of them.
 function swapsHtml(p, i) {
   const trees = Object.keys(state.prefs.targets);
@@ -1026,13 +1111,13 @@ function swapsHtml(p, i) {
 }
 function runSim($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.1", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
   const out = $("#results");
   out.innerHTML = "";
   $("#extra").innerHTML = "";
   let n = 0;
   const found = [];
-  lastFound = found;
+  lastFound = found; lastSimKey = JSON.stringify(state.prefs.targets);
   $("#status").textContent = "検索中…";
   $("#stop").hidden = false;
   worker.onmessage = (e) => {
@@ -1064,7 +1149,7 @@ function runSim($) {
 // 仮想護石: charms (1-2 target skills, 0-3 slots) that would give results; not a promise the game makes them.
 function vcharmSearch($) {
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.1", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
   const box = $("#vcout");
   $("#vc").disabled = true;
   box.innerHTML = `<p class="muted">調べています…（最長30秒）</p>`;
@@ -1098,7 +1183,7 @@ function extraSearch($) {
     if (next) candidates.push([t.name, next]);
   }
   worker?.terminate();
-  worker = new Worker("js/sim-worker.js?v=1.0.1", { type: "module" });
+  worker = new Worker("js/sim-worker.js?v=1.0.2", { type: "module" });
   const box = $("#xsout");
   const hits = [];
   $("#xs").disabled = true;
@@ -1612,6 +1697,15 @@ function upgradeHtml(w) {
 // Upgrade tree from the root of this weapon's line. Branches craftable with the current
 // progress are highlighted; the current weapon is marked.
 // One branch of the weapon tree as nested <li> (hereId = the weapon being viewed, if any).
+// Sharpness gauge (red → purple, 1 px per point of the data). Main bar = no 匠, thin bar under it = 匠+2 when longer.
+const SHARP_COLORS = ["赤", "橙", "黄", "緑", "青", "白", "紫"];
+function sharpBar(sharp) {
+  if (!sharp?.length) return "";
+  const bar = (v, cls) => `<span class="sharp ${cls}">${v.map((n, i) => (n ? `<i class="s${i}" style="width:${n}px"></i>` : "")).join("")}</span>`;
+  const say = (v) => v.map((n, i) => (n ? `${t(SHARP_COLORS[i])}${n}` : "")).filter(Boolean).join(" ");
+  const k2 = sharp[Math.min(2, sharp.length - 1)], more = JSON.stringify(k2) !== JSON.stringify(sharp[0]);
+  return `<span class="sharpbox" role="img" title="${esc(`${t("斬れ味")}: ${say(sharp[0])}${more ? ` / ${t("匠+2")}: ${say(k2)}` : ""}`)}" aria-label="${esc(`${t("斬れ味")} ${say(sharp[0])}`)}">${bar(sharp[0], "")}${more ? bar(k2, "k2") : ""}</span>`;
+}
 function treeNode(T, reach, b, parent, hereId, count) {
   count.n++;
   const names = b.entries.map((e) => e.name).join(" → ");
@@ -1619,7 +1713,7 @@ function treeNode(T, reach, b, parent, hereId, count) {
   const can = (reach[b.id] || 0) > 0;
   const from = parent ? `<span class="muted">${esc(T.nameAt(parent, b.fromLv))} LV${b.fromLv ?? "?"} から</span>` : "";
   return `<li class="${can ? "can" : ""}${b.id === hereId ? " here" : ""}">
-    <a href="#find/weapon/${b.id}/${encodeURIComponent(top.name)}">${esc(names)}</a> ${rareTag(b.entries[b.entries.length - 1].levels.at(-1).rare)}${b.id === hereId ? ` <span class="pill">いまの武器</span>` : ""}${can ? ` <span class="pill">作れる</span>` : ""}
+    <a href="#find/weapon/${b.id}/${encodeURIComponent(top.name)}">${esc(names)}</a> ${rareTag(b.entries[b.entries.length - 1].levels.at(-1).rare)} ${sharpBar(b.entries.at(-1).levels.at(-1).sharp)}${b.id === hereId ? ` <span class="pill">いまの武器</span>` : ""}${can ? ` <span class="pill">作れる</span>` : ""}
     ${from ? `<br>${from}` : ""}
     ${b.kids.length ? `<ul>${b.kids.map((k) => treeNode(T, reach, k, b, hereId, count)).join("")}</ul>` : ""}</li>`;
 }
@@ -1642,9 +1736,11 @@ function weaponPage(block, name) {
   view.innerHTML = `<div class="card"><div class="row"><b class="grow">${nameWithRuby(w.name, D.readings)}</b><span class="pill">${esc(w.type)}</span></div>
     ${D.arts ? `<a class="muted" href="#find/arts/${encodeURIComponent(w.type)}">${esc(w.type)}の狩技と取得条件 ›</a>` : ""}
     <label>持っている <select id="own"><option value="0">持っていない</option>${w.levels.map((l) => `<option value="${l.lv}" ${state.ownedW[wkey] === l.lv ? "selected" : ""}>LV${l.lv}</option>`).join("")}</select></label></div>
-    <div class="table-wrap"><table><tr><th>LV</th><th>攻撃</th><th>属性</th><th>会心</th><th>スロット</th><th>レア</th></tr>
-    ${w.levels.map((l) => `<tr><td>${l.lv}</td><td>${l.atk}</td><td>${l.elem ? `<span class="el-${l.elem[0]}">${l.elem[0]}${l.elem[1]}</span>` : "-"}</td><td>${l.aff ? `${l.aff > 0 ? "+" : ""}${l.aff}%` : "-"}</td><td>${"◯".repeat(l.slots) || "-"}</td><td>${rareTag(l.rare)}</td></tr>`).join("")}</table></div>
+    <div class="table-wrap"><table><tr><th>LV</th><th>攻撃</th><th>属性</th><th>会心</th><th>スロット</th><th>レア</th>${w.levels.some((l) => l.sharp) ? "<th>斬れ味</th>" : ""}</tr>
+    ${w.levels.map((l) => `<tr><td>${l.lv}</td><td>${l.atk}</td><td>${l.elem ? `<span class="el-${l.elem[0]}">${l.elem[0]}${l.elem[1]}</span>` : "-"}</td><td>${l.aff ? `${l.aff > 0 ? "+" : ""}${l.aff}%` : "-"}</td><td>${"◯".repeat(l.slots) || "-"}</td><td>${rareTag(l.rare)}</td>${w.levels.some((x) => x.sharp) ? `<td>${sharpBar(l.sharp)}</td>` : ""}</tr>`).join("")}</table></div>
+    ${w.levels.some((l) => l.sharp) ? `<p class="muted">${t("斬れ味の下の細い線は匠+2のときです（長くなる武器だけ）。")}</p>` : ""}
     ${bowgunHtml(w)}
+    <details class="card" id="wmon"><summary>この武器で狩りやすいモンスター</summary><div></div></details>
     ${upgradeHtml(w)}
     ${weaponTreeHtml(w)}
 
@@ -1654,6 +1750,30 @@ function weaponPage(block, name) {
     }).join("") : `<p class="muted">素材データなし</p>`}
     <p class="muted">⚠ = いまの進行ではまだ入手できない素材</p>`;
   view.querySelector("#own").onchange = (e) => { const lv = +e.target.value; if (lv) state.ownedW[wkey] = lv; else delete state.ownedW[wkey]; save(); };
+  bindWeaponMons(w, wkey);
+}
+// 武器 → モンスター: large monsters ranked by the weapon ranking's score (drawn when opened; prefs.wmonLv / rankTakumi)
+function bindWeaponMons(w, wkey) {
+  const box = view.querySelector("#wmon");
+  const draw = () => {
+    const p = state.prefs, lvNo = w.levels.some((l) => l.lv === p.wmonLv?.[wkey]) ? p.wmonLv[wkey] : state.ownedW[wkey] || w.levels.at(-1).lv;
+    const lv = w.levels.find((l) => l.lv === lvNo), rows = monsterRanking(w, lv, D.monsters, p.rankTakumi || 0), top = rows[0]?.s.total || 1;
+    box.querySelector("div").innerHTML = `<div class="row"><label>LV <select id="wmlv">${w.levels.map((l) => `<option value="${l.lv}" ${l.lv === lvNo ? "selected" : ""}>${l.lv}</option>`).join("")}</select></label>
+      <label>匠 <select id="wmtk">${[0, 1, 2].map((n) => `<option value="${n}" ${n === (p.rankTakumi || 0) ? "selected" : ""}>${n ? "+" + n : "なし"}</option>`).join("")}</select></label></div>
+      <ol class="list">${rows.slice(0, 30).map((x, i) => `<li><div class="item"><b style="width:2em">${i + 1}</b><span class="grow"><a href="#mons/${x.m.id}">${weakName(x.m.name, weakness(x.m))}</a><span class="bar"><i style="width:${(100 * x.s.total) / top}%"></i></span></span>
+        <button class="mini" data-wm="${i}" aria-expanded="false" title="数字の内訳">${x.s.total.toFixed(1)} ▾</button></div><div class="rkdet" hidden></div></li>`).join("")}</ol>
+      <p class="muted">武器ランキングと同じ計算（いちばん柔らかい部位を狙ったときの1回のダメージのめやす）で、上位30体です。状態異常は入れていません。数字を押すと内訳が出ます。</p>`;
+    box.querySelector("#wmlv").onchange = (e) => { (p.wmonLv ||= {})[wkey] = +e.target.value; save(); draw(); };
+    box.querySelector("#wmtk").onchange = (e) => { p.rankTakumi = +e.target.value; save(); draw(); };
+    box.querySelector("ol").onclick = (e) => {
+      const b = e.target.closest("[data-wm]");
+      if (!b) return;
+      const det = b.closest("li").querySelector(".rkdet"), x = rows[+b.dataset.wm];
+      det.hidden = !det.hidden; b.setAttribute("aria-expanded", String(!det.hidden));
+      if (!det.hidden) det.innerHTML = breakdown(w, lv, x.s, esc);
+    };
+  };
+  box.addEventListener("toggle", () => { if (box.open && !box.dataset.done) { box.dataset.done = 1; draw(); } });
 }
 
 const dropChips = (list) => `<div class="chips">${list.map(([i, q, pct]) => `<a class="chip" href="#find/item/${i}">${esc(itemName(i))}${q > 1 ? `×${q}` : ""} ${pct}%</a>`).join("")}</div>`;
@@ -1738,7 +1858,7 @@ function questMapHtml(q, pick = 0) {
     const h = D.notes.mons[m.name]?.habitat?.[q.map];
     const area = q.mstats?.find((s) => s.mon === m.id)?.area;
     const start = /^\d+$/.test(area || "") ? [+area] : h?.start || [];
-    return { m, start, move: h?.move || [], rest: h?.rest || [] };
+    return { m, start, move: h?.move || [], rest: h?.rest || [], eat: h?.eat || [] };
   }).filter((x) => x.start.length || x.move.length);
   if (!list.length) return "";
   const cur = list[Math.min(pick, list.length - 1)];
@@ -1750,13 +1870,13 @@ function questMapHtml(q, pick = 0) {
     ${list.length > 1 ? `<div class="chips">${list.map((x, i) => `<button class="chip ${x === cur ? "on" : ""}" data-qm="${i}">${esc(x.m.name)}</button>`).join("")}</div>` : ""}
     <svg class="mapsvg hab" viewBox="-8 -8 116 116" role="img" aria-label="${esc(cur.m.name)}の出現エリア">
       ${mapEdges(layout)}
-      ${Object.entries(n).map(([no, [x, y]]) => `<g class="${cls(+no)}"><circle cx="${x}" cy="${y}" r="7"/><text x="${x}" y="${y}">${no === "0" ? "BC" : no}</text>${cur.rest.includes(+no) ? `<text class="zz" x="${x + 7}" y="${y - 7}">zz</text>` : ""}${mapMarks(layout, D.maps.find((m) => m.name === q.map), rankOf(q), +no, x, y)}</g>`).join("")}
+      ${Object.entries(n).map(([no, [x, y]]) => `<g class="${cls(+no)}"><circle cx="${x}" cy="${y}" r="7"/><text x="${x}" y="${y}">${no === "0" ? "BC" : no}</text>${cur.rest.includes(+no) ? `<text class="zz" x="${x + 7}" y="${y - 7}">zz</text>` : ""}${cur.eat.includes(+no) ? `<text class="zz" x="${x - 7}" y="${y - 7}">🍖</text>` : ""}${mapMarks(layout, D.maps.find((m) => m.name === q.map), rankOf(q), +no, x, y)}</g>`).join("")}
     </svg>
     ${mapLegend(layout, D.maps.find((m) => m.name === q.map), rankOf(q))}
-    <p class="muted" style="text-align:center">${[cur.start.length ? `<span class="lg start"></span>はじめにいる` : "", cur.move.length ? `<span class="lg move"></span>移動する` : "", cur.rest.length ? "zz 休む（眠る）エリア" : ""].filter(Boolean).join("　")}</p>
-    <p>${esc(cur.m.name)}: ${[cur.start.length ? `はじめ ${cur.start.join("・")}` : "", cur.move.length ? `移動 ${cur.move.join("・")}` : "", cur.rest.length ? `休む ${cur.rest.join("・")}` : ""].filter(Boolean).join(" / ")}</p>
+    <p class="muted" style="text-align:center">${[cur.start.length ? `<span class="lg start"></span>はじめにいる` : "", cur.move.length ? `<span class="lg move"></span>移動する` : "", cur.rest.length ? "zz 休む（眠る）エリア" : "", cur.eat.length ? "🍖 食事をするエリア" : ""].filter(Boolean).join("　")}</p>
+    <p>${esc(cur.m.name)}: ${[cur.start.length ? `はじめ ${cur.start.join("・")}` : "", cur.move.length ? `移動 ${cur.move.join("・")}` : "", cur.rest.length ? `休む ${cur.rest.join("・")}` : "", cur.eat.length ? `食事 ${cur.eat.join("・")}` : ""].filter(Boolean).join(" / ")}</p>
     ${climate ? `<p class="muted">${climate}。${layout.cold || layout.hot || layout.hotcold ? "飲み物が要るエリアはマップに 🔥（ホット）🧊（クーラー）で出しています。" : "エリアごとの暑さ・寒さはまだ分かっていません。"}</p>` : ""}
-    <p class="muted">はじめのエリアはこのクエストのデータ、移動と休むエリアはそのマップでのいつもの動きのめやすです。食事をするエリアは分かっていません。</p></div>`;
+    <p class="muted">はじめのエリアはこのクエストのデータ、移動・休む・食事のエリアはそのマップでのいつもの動きのめやすです。</p></div>`;
 }
 
 // Video search links per weapon type (nothing is sent until a link is tapped).
@@ -2164,10 +2284,22 @@ function nameParts(name, n) {
   if (!groups.length) for (let g = 0, at = 0; g < m; g++) { const len = base + (g >= m - extra ? 1 : 0); groups.push(sounds.slice(at, at + len).join("")); at += len; }
   return [...runs.slice(0, longest), ...groups, ...runs.slice(longest + 1)];
 }
+// English name in n pieces: by words when there are enough, else even letter groups (Rath|alos)
+function enParts(s, n) {
+  const words = s.match(/\S+\s*/g) || [s];
+  if (words.length >= n) return [...words.slice(0, n - 1), words.slice(n - 1).join("")];
+  const out = [], len = s.length;
+  for (let i = 0; i < n; i++) out.push(s.slice(Math.round((i * len) / n), Math.round(((i + 1) * len) / n)));
+  return out;
+}
 // Monster name in clear weakness colours (no gradient: hard to read). One weak element = its plain colour.
 function weakName(name, w) {
   const weak = weakEls(w);
-  if (isEn()) return `<span class="${weak[0] ? `el-${weak[0]}` : ""}" ${weak.length > 1 ? `title="${t("弱点")}: ${weak.map((e) => t(e)).join(" / ")}"` : ""}>${nm(name) !== name ? `<span class="ruby" lang="ja">${esc(name)}</span>` : ""}${esc(nm(name))}</span>`;
+  if (isEn()) {
+    const ja = nm(name) !== name ? `<span class="ruby" lang="ja">${esc(name)}</span>` : "";
+    if (weak.length < 2) return `<span class="${weak[0] ? `el-${weak[0]}` : ""}">${ja}${esc(nm(name))}</span>`;
+    return `<span class="multi-el" title="${t("弱点")}: ${weak.map((e) => t(e)).join(" / ")}">${ja}${enParts(nm(name), weak.length).map((p, i) => `<span class="el-${weak[i]}">${esc(p)}</span>`).join("")}</span>`;
+  }
   if (!weak.length) return `<span>${nameWithRuby(name, D.readings)}</span>`;
   if (weak.length === 1) return `<span class="el-${weak[0]}">${nameWithRuby(name, D.readings)}</span>`;
   const r = reading(name, D.readings);
@@ -2572,7 +2704,30 @@ function pouchHtml(q, a) {
     <div class="ppage"><div class="muted">${wt === "弓" ? "ビン" : "弾"}</div><div class="pgrid">${P.ammo.map(cell).join("")}</div></div>`;
 }
 const GUN_TYPES = new Set(["ライトボウガン", "ヘビィボウガン", "弓"]);
-function adviceHtml(a, q, fi) {
+// おすすめ order: weapon + style → Hunter Arts → skills → items. Art slots per style (MHXX).
+const STYLES = [["ギルド", 2], ["ストライカー", 3], ["エリアル", 1], ["ブシドー", 1], ["ブレイヴ", 1], ["レンキン", 1]];
+function styleArtsHtml(a, who) {
+  const p = state.prefs.advice, st = STYLES.find(([n]) => n === p.style) || STYLES[0];
+  const cleared = new Set(who.cleared || []);
+  const learned = (x) => /最初から/.test(x.cond || "") || (x.q || []).some((id) => cleared.has(id));
+  const arts = (D.arts || []).filter((x) => x.w === a.weaponType || x.w === "共通").sort((x, y) => learned(y) - learned(x) || (x.w === "共通") - (y.w === "共通"));
+  return `<h2>スタイル</h2>
+    <div class="card"><label>スタイル <select id="advstyle">${STYLES.map(([n, k]) => `<option value="${n}" ${n === st[0] ? "selected" : ""}>${n}（狩技${k}つ）</option>`).join("")}</select></label>
+      <p class="muted">${esc(st[0])}スタイルでは狩技を${st[1]}つ付けられます。どのスタイルが合うかは好みと武器の使い方によるので、ここでは決めていません。</p></div>
+    <h2>狩技（${esc(a.weaponType)}と共通）</h2>
+    ${arts.length ? `<details class="card"><summary>覚えている狩技 ${arts.filter(learned).length}/${arts.length}（開くと一覧）</summary><ul class="list">${arts.map(artRow).join("")}</ul></details>
+      <p class="muted"><a href="#find/arts/${encodeURIComponent(a.weaponType)}">${esc(a.weaponType)}の狩技と取得条件 ›</a></p>` : `<p class="muted">狩技のデータがありません。</p>`}`;
+}
+function skillAdviceHtml(a) {
+  const list = questSkills(a.mons, D.notes?.mons || {}).filter((x) => D.treeByName[x.tree]);
+  const eff = (x) => D.treeByName[x.tree].effects.find((e) => e.pts === x.pts) || D.treeByName[x.tree].effects.find((e) => e.pts > 0);
+  return `<h2>スキル</h2>
+    ${list.length ? `<ul class="list">${list.map((x) => `<li class="item"><span class="grow"><b>${esc(nm(eff(x).name))}</b> <span class="muted">${esc(nm(x.tree))}+${eff(x).pts}</span><span class="ruby">${esc(x.why)}</span></span></li>`).join("")}</ul>
+      <div class="row"><button id="advsim" class="primary">このスキルをシミュで探す ›</button></div>
+      <p class="muted">相手の攻撃の属性・状態異常と、全員に効く弱点属性から出しています。咆哮・風圧・振動はデータが無いので入れていません。攻撃スキルは武器やスタイルで変わるので、シミュで足してください。</p>`
+      : `<p class="muted">このクエストの相手から決められるスキルはありません。</p>`}`;
+}
+function adviceHtml(a, q, fi, who = state) {
   const top = Math.max(1, ...a.owned.map((o) => o.s), ...a.targets.map((t) => t.s));
   const bar = (v) => `<span class="muted">（めやす ${Math.round((v / top) * 100)}）</span>`;
   const setHref = (i) => (fi === undefined ? `#sim/sets/${i}` : `#share/${fi}/set/${i}`);
@@ -2588,6 +2743,8 @@ function adviceHtml(a, q, fi) {
     <h2>装備のマイセット</h2>
     ${a.sets.length ? `<ul class="list">${a.sets.map((x) => `<li><a href="${setHref(x.i)}"><span class="grow">${esc(x.set.name)} <span class="ruby">${esc(x.set.weapon)}</span></span>${bar(x.s)}›</a></li>`).join("")}</ul>`
       : `<p class="muted">この武器種の武器が入ったマイセットがありません。<a href="#sim">シミュ</a>で組んでみてください。</p>`}
+    ${styleArtsHtml(a, who)}
+    ${skillAdviceHtml(a)}
     <h2>アイテムのマイセット</h2>
     <p class="muted">このクエストで要るもの: ${a.needs.map((n) => `${esc(n.any.join(" か "))}（${esc(n.why)}）`).join("、") || "とくになし"}</p>
     ${a.items.length ? `<ul class="list">${a.items.map((x, k) => `<li class="item"><span class="grow">${k === 0 ? "◎ " : ""}${esc(x.set.name)}
@@ -2617,7 +2774,7 @@ routes.advice = (fi) => {
   const q = D.questById[p.qid];
   view.innerHTML = `<div class="card">
       <div class="row"><label>だれのデータ <select id="who"><option value="">自分</option>${state.friends.map((f, i) => `<option value="${i}" ${f === fr ? "selected" : ""}>${esc(f.name)}</option>`).join("")}</select></label>
-        <label>武器種 <select id="ty">${types.map((t) => `<option ${t === p.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
+        <label>武器種 <select id="ty">${types.map((t) => `<option value="${esc(t)}" ${t === p.type ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label></div>
       <input type="search" id="qq" placeholder="クエスト名で探す（ひらがな可）" style="width:100%;margin-top:6px">
       <ul class="list" id="qs"></ul>
       ${!(who.cleared || []).length ? `<p class="muted">進行チェックが空なので、「作れる武器」は最初から作れるものだけで判定しています。</p>` : ""}</div>
@@ -2625,13 +2782,19 @@ routes.advice = (fi) => {
   const $ = (x) => view.querySelector(x);
   if (q) {
     const hv = fr ? obtainable(D, D.sources, fr.cleared || []) : have;
-    $("#res").innerHTML = adviceHtml(adviseQuest(D, q, p.type, who, reachableLevels(D.weapons, hv), hv, fr ? 3 : state.prefs.gender), q, fi === undefined ? undefined : +fi);
+    const a = adviseQuest(D, q, p.type, who, reachableLevels(D.weapons, hv), hv, fr ? 3 : state.prefs.gender);
+    $("#res").innerHTML = adviceHtml(a, q, fi === undefined ? undefined : +fi, who);
+    $("#advstyle")?.addEventListener("change", (e) => { p.style = e.target.value; save(); render(); });
+    $("#advsim")?.addEventListener("click", () => {
+      for (const x of questSkills(a.mons, D.notes?.mons || {})) if (D.treeByName[x.tree]) state.prefs.targets[x.tree] = x.pts;
+      save(); go("sim");
+    });
   }
   $("#who").onchange = (e) => go(e.target.value === "" ? "advice" : `advice/${e.target.value}`);
   $("#ty").onchange = (e) => { p.type = e.target.value; save(); render(); };
   $("#qq").oninput = (e) => {
-    const t = e.target.value.trim();
-    $("#qs").innerHTML = t ? D.quests.filter((x) => x.vendor !== "訓練" && match(t, x.name, D.readings)).slice(0, 20)
+    const qt = e.target.value.trim();
+    $("#qs").innerHTML = qt ? D.quests.filter((x) => x.vendor !== "訓練" && match(qt, x.name, D.readings)).slice(0, 20)
       .map((x) => `<li><a href="#" data-q="${x.id}"><span class="grow">${esc(x.name)} <span class="muted">${esc(t(x.vendor))} ${esc(t(x.tab))}</span></span>›</a></li>`).join("") : "";
     $("#qs").querySelectorAll("[data-q]").forEach((a) => (a.onclick = (ev) => { ev.preventDefault(); p.qid = a.dataset.q; save(); render(); }));
   };
@@ -3378,7 +3541,21 @@ routes.settings = () => {
     <h2>📱 ホーム画面に追加</h2>
     <div class="card">${isStandalone() ? `<p>ホーム画面から開いています（追加済みです）。</p>`
       : `<p class="muted">ホーム画面にアイコンを置くと、アプリのように1タップで開けます。通信が無いところでも、一度開いたページは見られます。</p>
-      <div class="row"><button class="primary" id="a2hs">ホーム画面に追加する</button></div><div id="a2hsHow"></div>`}</div>
+      <div class="row"><button class="primary" id="a2hs">ホーム画面に追加する</button></div><div id="a2hsHow"></div>`}
+      <details><summary>LINE で受け取ったアドレスから追加する（Android）</summary>
+        <p class="muted">LINE の中で開いたページ（LINE のブラウザ）からは、ホーム画面に追加できません。いったん Chrome で開き直してください。</p>
+        <ol><li>LINE のトークでアドレスを押して開きます。</li>
+          <li>右上の <b>︙</b> を押し、「<b>他のアプリで開く</b>」（または「ブラウザで開く」）を選びます。</li>
+          <li>アプリを選ぶ画面が出たら <b>Chrome</b> を選びます。</li>
+          <li>Chrome で開いたら、右上の <b>︙</b> →「<b>ホーム画面に追加</b>」（または「アプリをインストール」）→「<b>インストール</b>」（または「追加」）を押します。</li>
+          <li>ホーム画面にアイコンが出たら完了です。次からはアイコンから開いてください。</li></ol>
+        <p class="muted">︙ に「他のアプリで開く」が無いときは、トークのアドレスを長押しして「コピー」し、Chrome のアドレス欄に貼り付けて開いてください。</p>
+      </details>
+      <details><summary>LINE で受け取ったアドレスから追加する（iPhone）</summary>
+        <ol><li>LINE のトークでアドレスを押して開きます。</li>
+          <li>右下（または右上）の共有ボタンや <b>︙</b> から「<b>Safariで開く</b>」を選びます。</li>
+          <li>Safari の共有ボタン <b>□↑</b> →「<b>ホーム画面に追加</b>」→「<b>追加</b>」を押します。</li></ol>
+      </details></div>
     <h2>🎨 表示</h2>
     <div class="card"><div class="muted">画面の色</div><div class="chips">${[["auto", "端末に合わせる"], ["light", "通常モード"], ["dark", "ダークモード"]].map(([v, l]) => `<button class="chip ${(state.prefs.theme || "auto") === v ? "on" : ""}" data-theme="${v}">${l}</button>`).join("")}</div>
       <p class="muted">右上の ☾ / ☀ でも切り替えられます。</p>
@@ -3413,6 +3590,7 @@ routes.settings = () => {
     <div class="card">
       <div>${APP_NAME} バージョン ${VERSION}</div>
       <div class="muted">${isEn() ? `Built ${buildDateEn()}` : `ビルド日 ${BUILD_DATE}`}</div>
+      <div class="muted" id="usage">この端末で使っている容量: 調べています…</div>
       <div class="muted">データ: 防具${fmt(D.armor.length)} / 装飾品${D.decos.length} / スキル系統${D.skills.length} / モンスター${D.monsters.length} / クエスト${fmt(D.quests.length)}</div>
       <div class="row" style="margin-top:8px"><button id="dbgbtn" class="toggle" aria-pressed="${!!state.prefs.debug}">デバッグモード ${state.prefs.debug ? "ON" : "OFF"}</button></div></div>
     ${state.prefs.debug ? debugSettingsHtml() : ""}`;
@@ -3423,6 +3601,14 @@ routes.settings = () => {
     save(); routes.settings();
   };
   bindDebugSettings();
+  // storage this app uses on the device (app files kept for offline use + saved data); the browser's own estimate
+  (async () => {
+    const el = view.querySelector("#usage");
+    const mb = (b) => `${(b / 1048576).toFixed(1)} MB`;
+    let used = null;
+    try { used = (await navigator.storage?.estimate?.())?.usage ?? null; } catch { /* not supported */ }
+    if (el) el.textContent = used ? `この端末で使っている容量: 約 ${mb(used)}（オフライン用のアプリのファイルと保存したデータ。アプリのファイルは全部で約 9 MB）` : "この端末で使う容量: 約 9 MB（オフライン用のアプリのファイル。このブラウザでは保存したデータを含めた値を調べられません）";
+  })();
   const clearCaches = async () => {
     try {
       for (const k of await caches.keys()) await caches.delete(k);
@@ -3501,23 +3687,14 @@ routes.settings = () => {
 // ---------------------------------------------------------------- start
 
 loadData().then(async () => {
-  try { D.mapLayouts = await fetch("data/maplayouts.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.notes = await fetch("data/monnotes.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.skillDetails = await fetch(isEn() ? "data/skilldetails_en.json" : "data/skilldetails.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.carryRoutes = await fetch("data/carryroutes.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.breaks = await fetch("data/breaks.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.arena = await fetch("data/arena.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.crowns = await fetch("data/crowns.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.hazards = await fetch("data/hazards.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.randomq = new Set(await fetch("data/randomq.json").then((r) => (r.ok ? r.json() : []))); } catch { /* optional */ }
-  try { D.presets = await fetch("data/presets.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.questcond = await fetch("data/questcond.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.clients = await fetch("data/clients.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.meals = await fetch("data/meals.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.nyanter = await fetch("data/nyanter.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { D.shop = await fetch("data/shop.json").then((r) => (r.ok ? r.json() : null)); refreshHave(); } catch { /* optional */ }
-  try { D.arts = await fetch("data/huntarts.json").then((r) => (r.ok ? r.json() : null)); } catch { /* optional */ }
-  try { const mod = await import("./rank.js?v=1.0.1"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  // optional data (each page copes without it), all at once
+  const opt = await Promise.all(OPTIONAL_DATA.map((n) => getJson(n === "skilldetails" && isEn() ? "data/skilldetails_en.json" : `data/${n}.json`)));
+  const O = Object.fromEntries(OPTIONAL_DATA.map((n, i) => [n, opt[i]]));
+  Object.assign(D, { mapLayouts: O.maplayouts, notes: O.monnotes, skillDetails: O.skilldetails, carryRoutes: O.carryroutes, breaks: O.breaks, arena: O.arena, crowns: O.crowns,
+    hazards: O.hazards, randomq: new Set(O.randomq || []), presets: O.presets, questcond: O.questcond, clients: O.clients, meals: O.meals, nyanter: O.nyanter, shop: O.shop, arts: O.huntarts });
+  refreshHave(); // the 雑貨屋 (shop) list counts too
+  try { const mod = await import("./rank.js?v=1.0.2"); weaponRanking = () => mod.render({ view, D, have, state, save, esc, fmt, rareTag }); } catch { /* not built yet */ }
+  loadTick();
   render();
   if (OBS) mirrorIn(); // open on the page the dock shows
 }).catch((e) => { view.innerHTML = `<p>データを読み込めませんでした。通信状態を確かめて、ページを再読み込みしてください。</p><p class="muted">${esc(e)}</p>`; });

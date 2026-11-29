@@ -1,8 +1,8 @@
 // Quest preparation advice from one player's data (own or a friend's): which owned weapon / equipment
 // myset / item myset to take for a quest with a chosen weapon type, what to make next, and which event
 // quests (downloaded or not) fight the same monsters. No DOM, so tests can run it in node.
-import { score } from "./rank.js?v=1.0.1";
-import { canMake } from "./unlock.js?v=1.0.1";
+import { score } from "./rank.js?v=1.0.2";
+import { canMake } from "./unlock.js?v=1.0.2";
 
 const GUNS = new Set(["ライトボウガン", "ヘビィボウガン", "弓"]);
 // Armor to make next: per part, makeable pieces (by this player's materials) not made yet that have more
@@ -151,4 +151,28 @@ export function adviseQuest(D, q, type, who, reach = {}, have = null, gender = 3
     dlOpen: same.filter((x) => dl.has(x.id) && !cleared.has(x.id)),
     dlMissing: who.dl?.length ? same.filter((x) => !dl.has(x.id)) : [],
   };
+}
+
+// Skills worth adding for this quest, from what the monsters do (data/monnotes.json status) and their
+// weakness: [{tree, pts, why}]. Roar / wind / tremor are not in the data, so they are never suggested.
+const STATUS_SKILL = { 毒: ["毒", 10], 麻痺: ["麻痺", 10], 睡眠: ["睡眠", 10], 気絶: ["気絶", 10], 裂傷: ["裂傷", 10], 狂竜ウイルス: ["狂撃耐性", 10] };
+export function questSkills(mons, notes = {}) {
+  const out = [], seen = new Set();
+  const add = (tree, pts, why) => { if (!seen.has(tree)) { seen.add(tree); out.push({ tree, pts, why }); } };
+  // element attacks first (the damage itself), then the ailments
+  for (const m of mons) for (const s of notes[m.name]?.status || []) {
+    const el = s.match(/^(.)属性やられ$/)?.[1];
+    if (el) add(`${el}耐性`, 10, `${m.name}の${el}属性の攻撃`);
+  }
+  for (const m of mons) for (const s of notes[m.name]?.status || []) {
+    if (/属性やられ$/.test(s)) add("属性耐性", 10, `${s}（${m.name}）`);
+    if (STATUS_SKILL[s]) add(STATUS_SKILL[s][0], STATUS_SKILL[s][1], `${s}（${m.name}）`);
+  }
+  // the element every target is weak to (>= 20 on its softest part)
+  if (mons.length) {
+    const w = mons.map(weakness);
+    const best = ELEMENTS.map((e, i) => [e, Math.min(...w.map((x) => x[i]))]).sort((a, b) => b[1] - a[1])[0];
+    if (best[1] >= 20) add(`${best[0]}属性攻撃`, 10, `弱点の${best[0]}属性（肉質${best[1]}）`);
+  }
+  return out;
 }

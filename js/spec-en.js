@@ -195,7 +195,7 @@ export const TOPICS_EN = {
         <li><b>Charm</b>: Powercharm +6<br><span class="muted">works as long as you carry it</span></li>
         <li><b>Talon</b>: Powertalon +9<br><span class="muted">separate from the charm, so they stack (+15)</span></li>
         <li><b>Drugs, meals</b>: Demondrug +5, Mega Demondrug +7, meal Attack Up (S) +3, (M) +5, (L) +7<br><span class="muted">the higher one works (a weaker one used later does not overwrite it). <b>Since the previous game, Demondrug and meals stack</b></span></li>
-        <li><b>Seeds, flutes, ammo</b>: Might Seed +10 (3 min), Might Pill +25 (20 s), Exciteshroom +10 (3 min), Demon Flute +10 (3 min), Demon S / Demon Armor S +10 (90 s, sharpness ×1.1), Demon Aff S +15, affinity +10% (90 s), the Palico dance meal skill +15 (30 s)<br><span class="muted"><b>the one used last works</b>: a pill after a seed gives the pill's effect</span></li>
+        <li><b>Seeds, flutes, ammo</b>: Might Seed +10 (3 min), Might Pill +25 (20 s), Exciteshroom +10 (3 min), Demon Flute +10 (3 min), Demon S / Demon Armor S +10 (90 s, sharpness ×1.1), Demon Aff S +15, affinity +10% (90 s), the Palico dance meal skill +15 (30 s)<br><span class="muted"><b>the one used last works</b>: a pill after a seed gives the pill's effect. The times in brackets are ${UNKNOWN}</span></li>
         <li><b>Palico</b>: Felyne Booster +3 (first 10 min, or until you sleep at camp)</li>
         <li><b>Attack skill</b>: Attack Up (S) +10, (M) +15, (L) +20 (Honed Blade also +20)</li>
         <li><b>Heroics</b>: Adrenaline +2 ×1.3, Felyne Heroics ×1.35</li>
@@ -232,7 +232,7 @@ export const TOPICS_EN = {
       <p class="muted">Blessing figures come from earlier games. They were not checked in XX.</p>
       <h2>Not confirmed yet</h2>
       <ul>
-        <li>How much Demon Powder and Hardshell Powder raise and whether they stack with seeds ${UNKNOWN}</li>
+        <li>How long seeds, pills, flutes and ammo last (the times above are the ones other games use; nobody has timed them in GU) ${UNKNOWN}</li>
         <li>How Hunter Arts (Beast Mode, demon modes and so on) and Palico support moves stack ${UNKNOWN}</li>
       </ul>`,
   },

@@ -62,3 +62,14 @@ console.log("advice tests passed");
   assert.ok(g.ammo.slice(1).every((a) => /撃てない/.test(a[2])), "the rest is marked as not loadable");
   console.log("pouch ok");
 }
+
+// skills from what the monster does: Dinovald (fire attacks) -> fire resistance first, element blight after
+{
+  const { questSkills } = await import("../js/advice.js");
+  const notes = { ディノバルド: { status: ["火属性やられ"] }, テスト: { status: ["毒", "睡眠"] } };
+  const dino = D.monsters.find((m) => m.name === "ディノバルド");
+  const s = questSkills([dino], notes);
+  assert.deepEqual(s.slice(0, 2).map((x) => x.tree), ["火耐性", "属性耐性"]);
+  assert.ok(questSkills([{ name: "テスト", hitzones: [] }], notes).map((x) => x.tree).join() === "毒,睡眠");
+  assert.deepEqual(questSkills([], notes), []);
+}
