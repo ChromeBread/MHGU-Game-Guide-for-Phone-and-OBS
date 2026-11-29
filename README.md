@@ -51,6 +51,7 @@ node tests/calc.test.mjs      # buff stacking calculator
 node tests/dmgcalc.test.mjs   # shelling / fixed damage / blast calculators
 node tests/hikyo.test.mjs     # secret area gathering per rank
 node tests/rankof.test.mjs    # material rank of a quest (low / high / G)
+node tests/kana.test.mjs      # readings shown above names
 node tests/version.test.mjs   # every ?v= matches; bump VERSION in js/app.js, all ?v= and sw.js together on each release
 ```
 

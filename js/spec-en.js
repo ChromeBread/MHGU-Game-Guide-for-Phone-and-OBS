@@ -11,9 +11,9 @@ export const TOPICS_EN = {
       <p>Some monsters cannot be put to sleep at all. This app treats monsters whose sleep resistance in the game data is 0 (Lao-Shan Lung, Nakarkos, Ahtal-Neset and others) as "never sleeps" and shows no sleep bomb figures for them.</p>
       <p>Monsters that do sleep have their own resistance values (buildup for the first sleep, the increase each time, the maximum). Tough ones such as Deviants take many hits even for one sleep. The numbers are on each monster's sleep bomb page.</p>
       <h2>The first hit on a sleeping monster</h2>
-      <table><tr><th>What hits</th><th>Multiplier</th></tr>
+      <div class="table-wrap"><table><tr><th>What hits</th><th>Multiplier</th></tr>
         <tr><td>Bombs, items</td><td>×3</td></tr>
-        <tr><td>Melee and gunner attacks</td><td>×2</td></tr></table>
+        <tr><td>Melee and gunner attacks</td><td>×2</td></tr></table></div>
       <p class="muted">Only the hit that wakes it gets the multiplier.</p>
       <h2>Bad triggers that lose the ×3</h2>
       <ul>
@@ -33,11 +33,11 @@ export const TOPICS_EN = {
       <h2>Evasion invulnerability (i-frames)</h2>
       <p>The start of an evade has a moment where attacks cannot hit you (invulnerability). Slipping through attacks with it is called an i-frame dodge.</p>
       <p>The game runs at 30 frames a second; one frame is about 0.033 s.</p>
-      <table><tr><th>Evade</th><th>Invulnerability</th></tr>
+      <div class="table-wrap"><table><tr><th>Evade</th><th>Invulnerability</th></tr>
         <tr><td>No skill</td><td>0.2 s (6 frames)</td></tr>
         <tr><td>Evasion +1 (same for Evade Window)</td><td>0.33 s (10 frames)</td></tr>
         <tr><td>Evasion +2</td><td>0.4 s (12 frames)</td></tr>
-        <tr><td>Evasion Down</td><td>0.1 s (3 frames)</td></tr></table>
+        <tr><td>Evasion Down</td><td>0.1 s (3 frames)</td></tr></table></div>
       <p class="muted">Three separate sources, including guides for this series, give the same values (two of them for +2 and Down). Steps and demon dodges have invulnerability too. Bubble Dance also lengthens it, but by how much is not known.</p>
       <h3>Attacks you cannot evade without the skill</h3>
       <p>If an attack's hitbox lasts longer than your invulnerability, it hits whenever you evade. Without the skill (6 frames), attacks whose hitbox lasts 7 frames or more cannot be evaded. Evasion skills lengthen the window and let you evade more attacks.</p>
@@ -81,13 +81,13 @@ export const TOPICS_EN = {
     body: ({ link }) => `
       <p>Damage of a set amount whatever the hitzone. Weapon attack and weak spots do not matter. <b>The quest's defense rate does apply</b> (the real damage is the value times the "defense rate" on the quest page). Bombs look fiery but have no element.</p>
       <h2>Bombs</h2>
-      <table><tr><th>Bomb</th><th>Damage</th><th>Bombardier</th></tr>
+      <div class="table-wrap"><table><tr><th>Bomb</th><th>Damage</th><th>Bombardier</th></tr>
         <tr><td>Barrel Bomb S</td><td>20</td><td>26</td></tr>
         <tr><td>Bounce Bomb</td><td>20</td><td>26</td></tr>
         <tr><td>Bounce Bomb+</td><td>30</td><td>39</td></tr>
         <tr><td>Barrel Bomb L</td><td>80</td><td>104</td></tr>
         <tr><td>Barrel Bomb L+, EZ Barrel Bomb L</td><td>150</td><td>195</td></tr>
-        <tr><td>Anti-dragon Bomb</td><td>400</td><td>520</td></tr></table>
+        <tr><td>Anti-dragon Bomb</td><td>400</td><td>520</td></tr></table></div>
       <p class="muted">Bombardier makes bombs ×1.3. The first hit on a sleeping monster is ×3 for bombs (about ×4 with Bombardier) and ×2 for weapon attacks.</p>
       <h2>Status</h2>
       <ul>
@@ -95,21 +95,21 @@ export const TOPICS_EN = {
         <li><b>Poison</b>: the total poison damage is also set per monster: "Damage" (Poison) in the same table is the total, "Time" how long it lasts.</li>
       </ul>
       <h2>Bowguns</h2>
-      <table><tr><th>Ammo / art</th><th>Fixed damage</th><th>Also</th></tr>
+      <div class="table-wrap"><table><tr><th>Ammo / art</th><th>Fixed damage</th><th>Also</th></tr>
         <tr><td>Crag S Lv1 / 2 / 3 explosion</td><td>25 / 30 / 40</td><td>Fire 30 / 45 / 60, stun 25 / 30 / 40</td></tr>
         <tr><td>Clust S Lv1 / 2 / 3 bomblets</td><td>25 each (3 / 4 / 5)</td><td>Fire 2 (per bomblet)</td></tr>
         <tr><td>Cannon S Lv1 / 2 explosion (internal)</td><td>30 / 40</td><td>stun 10 / 15</td></tr>
         <tr><td>Clust Crag S (internal)</td><td>30 ×3</td><td>Fire 30, stun 25 (each)</td></tr>
-        <tr><td>Bullet Geyser (Light Bowgun art) I / II / III</td><td>20×1 / 13×3 / 10×6</td><td>Fire 10 on the mine</td></tr></table>
+        <tr><td>Bullet Geyser (Light Bowgun art) I / II / III</td><td>20×1 / 13×3 / 10×6</td><td>Fire 10 on the mine</td></tr></table></div>
       <p class="muted">The shot itself (raw) depends on hitzones; only the explosion is fixed. Artillery raises the Crag explosion (from the skill text). Which bowgun fires which ammo: ${link("find/ammo", "Find by bowgun ammo")}.</p>
       <h2>Gunlance shelling</h2>
-      <table><tr><th>Shell type</th><th>Lv1</th><th>Lv2</th><th>Lv3</th><th>Lv4</th><th>Lv5</th><th>Full Burst</th><th>Charged</th></tr>
+      <div class="table-wrap"><table><tr><th>Shell type</th><th>Lv1</th><th>Lv2</th><th>Lv3</th><th>Lv4</th><th>Lv5</th><th>Full Burst</th><th>Charged</th></tr>
         <tr><td>Normal</td><td>10</td><td>14</td><td>18</td><td>21</td><td>24</td><td>×1.2</td><td>×1.2</td></tr>
         <tr><td>Long</td><td>15</td><td>21</td><td>28</td><td>32</td><td>36</td><td>×1.0</td><td>×1.2</td></tr>
-        <tr><td>Wide</td><td>20</td><td>30</td><td>40</td><td>44</td><td>48</td><td>×0.9</td><td>×1.45</td></tr></table>
-      <table><tr><th>Wyvern's Fire</th><th>Lv1</th><th>Lv2</th><th>Lv3</th><th>Lv4</th><th>Lv5</th></tr>
+        <tr><td>Wide</td><td>20</td><td>30</td><td>40</td><td>44</td><td>48</td><td>×0.9</td><td>×1.45</td></tr></table></div>
+      <div class="table-wrap"><table><tr><th>Wyvern's Fire</th><th>Lv1</th><th>Lv2</th><th>Lv3</th><th>Lv4</th><th>Lv5</th></tr>
         <tr><td>Normal, Wide</td><td>30</td><td>35</td><td>40</td><td>45</td><td>50</td></tr>
-        <tr><td>Long</td><td>36</td><td>42</td><td>48</td><td>54</td><td>60</td></tr></table>
+        <tr><td>Long</td><td>36</td><td>42</td><td>48</td><td>54</td><td>60</td></tr></table></div>
       <ul>
         <li>Artillery Novice ×1.1, Artillery Expert ×1.2. Felyne Bombardier (meal) ×1.1; combined it is ×1.21 with Novice, and with Expert <b>capped at ×1.3</b> instead of ×1.32.</li>
         <li>Order: base × Artillery (drop decimals) → × Full Burst etc. (drop decimals) → × defense rate (drop decimals).</li>
@@ -117,12 +117,12 @@ export const TOPICS_EN = {
         <li>Shells also have a fire part (Normal Lv1–5: 4–8, Long: 9–18, Wide: 6–12, Wyvern's Fire: 10–14) that depends on the fire hitzone. How that part is calculated is not confirmed yet.</li>
       </ul>
       <h2>Ballistae, cannons and more</h2>
-      <table><tr><th>What</th><th>Damage</th></tr>
+      <div class="table-wrap"><table><tr><th>What</th><th>Damage</th></tr>
         <tr><td>Ballista shot</td><td>40 ×2 hits (80)</td></tr>
         <tr><td>Fortress ballista shot</td><td>twice a ballista shot</td></tr>
         <tr><td>Cannonball</td><td>170 (mobile cannons: as many as loaded, up to 10)</td></tr>
         <tr><td>Dragonator</td><td>255 × up to 4 hits (2 per spike, 1020 in all)</td></tr>
-        <tr><td>Wyvern Cannon</td><td>2500</td></tr></table>
+        <tr><td>Wyvern Cannon</td><td>2500</td></tr></table></div>
       <p class="muted">Ballistae and cannons go up with Artillery (Novice ×1.1, Expert ×1.2). The Dragonator does not. The cap with Felyne Bombardier is ×1.3 in some sources and ×1.4 in others; not settled yet.</p>
       <h2>Blast</h2>
       <ul>
